@@ -1,0 +1,40 @@
+{
+  "name": "ai-tutoring",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "evals": "node evals/run.js",
+    "export-materials": "tsx scripts/export-materials.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.111.0",
+    "@supabase/ssr": "^0.12.0",
+    "@supabase/supabase-js": "^2.110.0",
+    "jszip": "^3.10.1",
+    "katex": "^0.17.0",
+    "lucide-react": "^0.511.0",
+    "mammoth": "^1.12.0",
+    "next": "^15.3.4",
+    "openai": "^6.45.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "^15.3.4",
+    "tsx": "^4.23.0",
+    "typescript": "^5"
+  }
+}
