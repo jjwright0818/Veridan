@@ -1,0 +1,261 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import {
+  GraduationCap,
+  ArrowLeft,
+  GraduationCap as StudentIcon,
+  Presentation,
+  Cpu,
+  ShieldCheck,
+} from 'lucide-react';
+
+type TabId = 'student' | 'teacher' | 'backend' | 'safety';
+
+const TABS: { id: TabId; label: string; icon: typeof StudentIcon }[] = [
+  { id: 'student', label: 'Student dashboard & chat', icon: StudentIcon },
+  { id: 'teacher', label: 'Teacher dashboard', icon: Presentation },
+  { id: 'backend', label: 'How it works', icon: Cpu },
+  { id: 'safety', label: 'Safety & privacy', icon: ShieldCheck },
+];
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div style={{ marginBottom: 26 }}>
+      <h3 style={{ fontSize: 15.5, fontWeight: 700, color: '#111', marginBottom: 8 }}>{title}</h3>
+      <div style={{ fontSize: 14.5, color: '#555', lineHeight: 1.7 }}>{children}</div>
+    </div>
+  );
+}
+
+function StudentTab() {
+  return (
+    <>
+      <Section title="Your course dashboard">
+        Every class you&apos;re enrolled in shows up as a card on your home screen. Open one to
+        drop straight into that class&apos;s tutor — each course has its own separate chat
+        history and its own set of materials, so nothing bleeds between classes.
+      </Section>
+      <Section title="The chat itself">
+        The tutor is grounded in your teacher&apos;s own materials for that class — the same
+        slides, notes, and problem sets they actually used — not a generic answer pulled from
+        wherever. When you open a fresh conversation, you&apos;ll see suggested starting points
+        (like picking up an assignment or reviewing a recent topic), or you can just start
+        typing.
+      </Section>
+      <Section title="Socratic, not just answers">
+        Rather than handing you a finished solution, the tutor is built to guide you toward it —
+        asking questions, offering hints, and following the same sequencing your teacher actually
+        used in class. See the &quot;How it works&quot; tab for why.
+      </Section>
+      <Section title="Your chat history, files, and models">
+        The left sidebar keeps every past conversation for a class, you can attach your own files
+        or specific course materials to a question, and you can switch between a couple of
+        different underlying models (or a &quot;notes only&quot; mode that skips the AI
+        entirely). All of this is explained step by step from inside the chat itself — look for
+        &quot;How to use Veridan&quot; at the bottom of the left sidebar.
+      </Section>
+    </>
+  );
+}
+
+function TeacherTab() {
+  return (
+    <>
+      <Section title="Course console">
+        Each class you teach has its own console with three views: Assignments, Students, and
+        Insights — everything scoped to that one class.
+      </Section>
+      <Section title="Materials power the tutor">
+        The materials you upload — slides, notes, problem sets — are what the student-facing
+        tutor actually draws from. You review and approve material before it&apos;s used, so
+        you stay in control of exactly what the tutor is grounded in and how it&apos;s
+        sequenced.
+      </Section>
+      <Section title="Assignments & roster">
+        Create and manage assignments, and manage who&apos;s enrolled via your class roster and
+        join code.
+      </Section>
+      <Section title="Insights">
+        See where your students are actually getting stuck — aggregated from real tutoring
+        conversations — instead of only finding out at grading time.
+      </Section>
+      <Section title="Try it as a student">
+        You can open the same chat interface your students use, from inside your own course
+        console, to see exactly what they see.
+      </Section>
+    </>
+  );
+}
+
+function BackendTab() {
+  return (
+    <>
+      <Section title="Retrieval-grounded answers (RAG)">
+        Instead of relying on a model&apos;s generic training, Veridan retrieves the specific
+        passages from your teacher&apos;s own approved materials relevant to your question, and
+        gives those to the model as the context for its answer. That&apos;s what keeps
+        explanations aligned to how your class was actually taught rather than a generic
+        internet answer.
+      </Section>
+      <Section title="Consistent answers across students">
+        When different students ask about the same underlying concept, Veridan caches the
+        retrieved context so everyone is grounded in the same source material and gets
+        answers consistent with each other — and with the teacher&apos;s framing — rather than
+        the model improvising a different explanation each time.
+      </Section>
+      <Section title="The Socratic method">
+        The model is deliberately instructed to teach the way a good tutor would: asking
+        guiding questions, offering hints, and following the same steps and sequencing the
+        teacher used — rather than just outputting a final answer. The goal is understanding,
+        not a shortcut to the solution.
+      </Section>
+    </>
+  );
+}
+
+function SafetyTab() {
+  return (
+    <>
+      <Section title="Identity kept physically separate">
+        Student identity is stored in a completely separate database from academic data,
+        specifically to keep who a student is decoupled from their coursework and chat
+        activity — a pseudonymization approach designed with FERPA in mind.
+      </Section>
+      <Section title="Names are stripped before anything leaves">
+        Before a message is sent to any AI model, Veridan scans the text and replaces
+        instances of the student&apos;s own name with a placeholder — the model never sees
+        your real name. It&apos;s substituted back in only in what&apos;s shown to you
+        afterward.
+      </Section>
+      <Section title="Providers chosen for data protection">
+        The AI providers behind Veridan were specifically chosen because they don&apos;t train
+        their models on submitted data, and only retain it for a limited window (about 30
+        days) — an added layer of protection on top of everything above, not a substitute for
+        it.
+      </Section>
+    </>
+  );
+}
+
+export default function AboutPage() {
+  const [tab, setTab] = useState<TabId>('student');
+
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--app-bg)', display: 'flex', flexDirection: 'column' }}>
+      {/* Top bar */}
+      <header
+        style={{
+          height: 58,
+          display: 'flex',
+          alignItems: 'center',
+          padding: '0 28px',
+          background: '#fff',
+          borderBottom: '1px solid rgba(0,0,0,0.07)',
+          gap: 20,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 9,
+              background: 'var(--acc)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <GraduationCap size={18} color="#fff" strokeWidth={2} />
+          </div>
+          <span style={{ fontSize: 17, fontWeight: 700, color: '#111' }}>Veridan</span>
+        </div>
+
+        <div style={{ flex: 1 }} />
+
+        <Link
+          href="/login"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 13.5,
+            color: '#888',
+            textDecoration: 'none',
+          }}
+        >
+          <ArrowLeft size={14} strokeWidth={2} />
+          Back to sign in
+        </Link>
+      </header>
+
+      {/* Content */}
+      <div style={{ flex: 1, display: 'flex', justifyContent: 'center', padding: '48px 20px' }}>
+        <div style={{ width: '100%', maxWidth: 720 }}>
+          <h1 style={{ fontSize: 30, fontWeight: 700, color: '#111', marginBottom: 8 }}>
+            What is Veridan?
+          </h1>
+          <p style={{ fontSize: 15, color: '#888', marginBottom: 28, lineHeight: 1.6 }}>
+            An AI tutoring platform grounded in a specific teacher&apos;s own course material —
+            not a generic tutor bolted onto a class, but one that follows the same steps,
+            sequencing, and framing the teacher actually used.
+          </p>
+
+          {/* Tabs */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 4,
+              borderBottom: '1px solid rgba(0,0,0,0.1)',
+              marginBottom: 26,
+              overflowX: 'auto',
+            }}
+          >
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  padding: '10px 14px',
+                  border: 'none',
+                  background: 'transparent',
+                  color: tab === id ? 'var(--acc)' : '#999',
+                  fontSize: 13.5,
+                  fontWeight: tab === id ? 600 : 500,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  borderBottom: tab === id ? '2px solid var(--acc)' : '2px solid transparent',
+                  marginBottom: -1,
+                }}
+              >
+                <Icon size={15} strokeWidth={1.9} />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Card */}
+          <div
+            style={{
+              background: '#fff',
+              border: '1px solid rgba(0,0,0,0.09)',
+              borderRadius: 16,
+              padding: '28px 30px',
+              boxShadow: '0 4px 24px rgba(0,0,0,0.05)',
+            }}
+          >
+            {tab === 'student' && <StudentTab />}
+            {tab === 'teacher' && <TeacherTab />}
+            {tab === 'backend' && <BackendTab />}
+            {tab === 'safety' && <SafetyTab />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

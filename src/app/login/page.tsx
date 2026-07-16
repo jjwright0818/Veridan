@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, GraduationCap } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -132,7 +133,7 @@ export default function LoginPage() {
           >
             <GraduationCap size={18} color="#fff" strokeWidth={2} />
           </div>
-          <span style={{ fontSize: 17, fontWeight: 700, color: '#111' }}>Tutor</span>
+          <span style={{ fontSize: 17, fontWeight: 700, color: '#111' }}>Veridan</span>
         </div>
       </header>
 
@@ -166,7 +167,7 @@ export default function LoginPage() {
             </h1>
             <p style={{ fontSize: 13.5, color: '#aaa', margin: 0 }}>
               {mode === 'login'
-                ? 'Sign in to continue to Tutor'
+                ? 'Sign in to continue to Veridan'
                 : 'It\'s free to get started'}
             </p>
           </div>
@@ -326,24 +327,36 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Deferred info links */}
+        {/* Info links */}
         <div style={{ marginTop: 20, display: 'flex', gap: 20 }}>
-          {['What is Tutor?', 'How does it work?'].map((label) => (
-            <button
-              key={label}
-              disabled
-              style={{
-                fontSize: 12.5,
-                color: '#ccc',
-                background: 'none',
-                border: 'none',
-                cursor: 'default',
-                padding: 0,
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          <Link
+            href="/about"
+            style={{
+              fontSize: 12.5,
+              color: '#999',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 0,
+              textDecoration: 'none',
+            }}
+          >
+            What is Veridan?
+          </Link>
+          <a
+            href="mailto:support@veridan.org"
+            style={{
+              fontSize: 12.5,
+              color: '#999',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: 0,
+              textDecoration: 'none',
+            }}
+          >
+            Contact support
+          </a>
         </div>
       </div>
     </div>

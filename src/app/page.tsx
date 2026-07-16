@@ -181,7 +181,7 @@ export default function CourseLanding() {
           >
             <GraduationCap size={18} color="white" strokeWidth={2} />
           </div>
-          <span style={{ fontSize: 18, fontWeight: 700, color: '#111' }}>Tutor</span>
+          <span style={{ fontSize: 18, fontWeight: 700, color: '#111' }}>Veridan</span>
         </div>
 
         <div style={{ flex: 1 }} />

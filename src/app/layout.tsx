@@ -19,7 +19,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'AI Tutor',
+  title: 'Veridan',
   description: 'Method-faithful AI tutoring grounded in your teacher\'s materials',
 };
 

@@ -119,7 +119,7 @@ export default function ChatHistoryPanel({
           }}
         >
           <HelpCircle size={16} color="#999" strokeWidth={1.75} />
-          How to use Tutor
+          How to use Veridan
         </button>
       </div>
     </div>

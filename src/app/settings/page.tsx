@@ -102,7 +102,7 @@ export default function SettingsPage() {
           >
             <GraduationCap size={18} color="white" strokeWidth={2} />
           </div>
-          <span style={{ fontSize: 18, fontWeight: 700, color: '#111' }}>Tutor</span>
+          <span style={{ fontSize: 18, fontWeight: 700, color: '#111' }}>Veridan</span>
         </div>
 
         <div style={{ width: 1, height: 24, background: 'rgba(0,0,0,0.1)' }} />

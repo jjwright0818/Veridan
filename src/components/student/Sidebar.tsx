@@ -87,7 +87,7 @@ export default function Sidebar({
         >
           <GraduationCap size={20} color="white" strokeWidth={2} />
         </div>
-        <span style={{ fontSize: 20, fontWeight: 700, color: '#111' }}>Tutor</span>
+        <span style={{ fontSize: 20, fontWeight: 700, color: '#111' }}>Veridan</span>
       </div>
 
       {/* New chat + recent chats + help — shared with the teacher's
