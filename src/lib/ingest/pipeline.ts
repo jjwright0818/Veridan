@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { createAdminClient, uploadMaterialFile, getMaterialFileSignedUrl } from '@/lib/db/admin';
 import { classifyAndReview, embed } from '@/lib/llm/openai';
+import { toIsoDateOrNull } from '@/lib/date';
 import { chunkText } from './chunk';
 import { convertToMarkdown, type LineConfidence } from './mathpix';
 import { extractDocxContent, DOCX_MIME } from './docx';
@@ -37,6 +38,7 @@ export interface CreateMaterialResult {
 function hashBuffer(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex');
 }
+
 
 // Catches accidental re-uploads of a byte-identical file — a rename or a
 // re-export with actual changes produces a different hash and is never
@@ -108,11 +110,21 @@ export async function classifyAndCreateMaterial(
   const existing = await findMaterialByHash(db, classId, hash);
   if (existing) return { material: existing, deduped: true };
 
-  const { data: existingSections, error: sectionsError } = await db
+  // itemNames gives the classifier actual signal to judge topical fit
+  // against (see extract-material.ts) — a bare section title like
+  // "Syllabus" isn't enough on its own to tell it apart from, say, a
+  // section that should hold Week 2's materials.
+  const { data: existingSectionsRaw, error: sectionsError } = await db
     .from('sections')
-    .select('id, title')
+    .select('id, title, materials(name)')
     .eq('class_id', classId);
   if (sectionsError) throw new Error(sectionsError.message);
+
+  const existingSections = (existingSectionsRaw ?? []).map((s) => ({
+    id: s.id as string,
+    title: s.title as string,
+    itemNames: ((s.materials ?? []) as { name: string }[]).map((m) => m.name).slice(0, 6),
+  }));
 
   const storagePath = await uploadMaterialFile(classId, filename, buffer, mimeType);
   const extracted = await getMaterialText(storagePath, buffer, mimeType);
@@ -123,7 +135,7 @@ export async function classifyAndCreateMaterial(
   const { classification, lineVerdicts, imageDescriptions } = await classifyAndReview(
     extracted.content,
     filename,
-    existingSections ?? [],
+    existingSections,
     linesForReview,
     imagesForReview
   );
@@ -153,7 +165,7 @@ export async function classifyAndCreateMaterial(
         .insert({
           class_id: classId,
           title: classification.newSectionTitle || filename,
-          taught_date: classification.taughtDate,
+          taught_date: toIsoDateOrNull(classification.taughtDate),
           position: count ?? 0,
           prerequisites: classification.prerequisites,
         })
@@ -176,7 +188,8 @@ export async function classifyAndCreateMaterial(
       name: classification.name || filename,
       type: classification.type,
       content,
-      due_date: classification.dueDate,
+      due_date: toIsoDateOrNull(classification.dueDate),
+      closes_date: toIsoDateOrNull(classification.closesDate),
       access: classification.access,
       position: itemCount ?? 0,
       storage_path: storagePath,

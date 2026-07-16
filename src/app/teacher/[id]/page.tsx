@@ -184,7 +184,7 @@ export default function TeacherPage() {
     return null;
   }
 
-  async function handleSaveSettings(updated: { name: string; subject: string }) {
+  async function handleSaveSettings(updated: { name: string; subject: string; startDate: string | null }) {
     const { error } = await updateCourse(courseId, updated);
     if (error) return error;
     await refresh();
@@ -517,6 +517,7 @@ export default function TeacherPage() {
           courseName={course.title}
           courseCode={course.code}
           subject={course.subject}
+          startDate={course.startDate}
           onClose={() => setSettingsOpen(false)}
           onSave={handleSaveSettings}
         />

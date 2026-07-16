@@ -12,6 +12,7 @@ export interface Course {
   code: string; // populated for the owner only, '' otherwise
   role: Role;
   teacherName: string;
+  startDate: string | null; // "YYYY-MM-DD" — teacher-set term start, or null
 }
 
 export function useMyCourses() {
@@ -71,7 +72,7 @@ export function joinCourse(code: string) {
   });
 }
 
-export function updateCourse(id: string, patch: { name: string; subject: string }) {
+export function updateCourse(id: string, patch: { name: string; subject: string; startDate: string | null }) {
   return api<Course>(`/api/classes/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

@@ -9,7 +9,7 @@ import { buildClassificationInstructions } from './extract-material';
 import { buildReviewInstructions } from './review-flagged';
 
 export function buildClassifyAndReviewPrompt(
-  existingSections: { id: string; title: string }[],
+  existingSections: { id: string; title: string; itemNames: string[] }[],
   hasLines: boolean,
   hasImages: boolean
 ): string {

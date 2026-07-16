@@ -216,7 +216,7 @@ function parseModelJson<T>(raw: string): T {
 export async function classifyAndReview(
   text: string,
   filename: string,
-  existingSections: { id: string; title: string }[],
+  existingSections: { id: string; title: string; itemNames: string[] }[],
   flaggedLines: { index: number; text: string }[],
   images: { index: number; buffer: Buffer; mimeType: string }[]
 ): Promise<ClassifyAndReviewResult> {

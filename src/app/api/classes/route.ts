@@ -35,7 +35,7 @@ export async function GET() {
   const db = createDbAdmin();
 
   const [{ data: owned, error: ownedError }, studentClassIds] = await Promise.all([
-    db.from('classes').select('id, name, subject, code, owner_id').eq('owner_id', user.id),
+    db.from('classes').select('id, name, subject, code, owner_id, start_date').eq('owner_id', user.id),
     findClassIdsForEmail(user.email),
   ]);
   if (ownedError) return NextResponse.json({ error: ownedError.message }, { status: 500 });
@@ -43,11 +43,11 @@ export async function GET() {
   const ownedIds = new Set((owned ?? []).map((c) => c.id));
   const enrolledIds = studentClassIds.filter((id) => !ownedIds.has(id));
 
-  let enrolled: { id: string; name: string; subject: string; code: string; owner_id: string }[] = [];
+  let enrolled: { id: string; name: string; subject: string; code: string; owner_id: string; start_date: string | null }[] = [];
   if (enrolledIds.length > 0) {
     const { data, error } = await db
       .from('classes')
-      .select('id, name, subject, code, owner_id')
+      .select('id, name, subject, code, owner_id, start_date')
       .in('id', enrolledIds);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     enrolled = data ?? [];
@@ -66,6 +66,7 @@ export async function GET() {
       code: c.role === 'teacher' ? c.code : '',
       role: c.role,
       teacherName: await getUserName(c.owner_id),
+      startDate: c.start_date,
     }))
   );
 

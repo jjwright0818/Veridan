@@ -9,12 +9,17 @@ import {
   Presentation,
   Cpu,
   ShieldCheck,
+  BookOpen,
+  ChevronRight,
+  Users,
+  BarChart2,
+  FileText,
 } from 'lucide-react';
 
 type TabId = 'student' | 'teacher' | 'backend' | 'safety';
 
 const TABS: { id: TabId; label: string; icon: typeof StudentIcon }[] = [
-  { id: 'student', label: 'Student dashboard & chat', icon: StudentIcon },
+  { id: 'student', label: 'Student dashboard', icon: StudentIcon },
   { id: 'teacher', label: 'Teacher dashboard', icon: Presentation },
   { id: 'backend', label: 'How it works', icon: Cpu },
   { id: 'safety', label: 'Safety & privacy', icon: ShieldCheck },
@@ -29,6 +34,218 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+// A small static replica of the real UI, not a live component — just
+// enough visual fidelity (same colors/shapes) that a prospective
+// student or teacher recognizes it once they're actually in the app.
+function Example({ caption, children }: { caption: string; children: React.ReactNode }) {
+  return (
+    <div style={{ marginBottom: 26 }}>
+      <div
+        style={{
+          border: '1px solid rgba(0,0,0,0.08)',
+          borderRadius: 12,
+          background: '#fafafa',
+          padding: 16,
+          overflow: 'hidden',
+        }}
+      >
+        {children}
+      </div>
+      <div style={{ fontSize: 12, color: '#aaa', marginTop: 8, textAlign: 'center' }}>{caption}</div>
+    </div>
+  );
+}
+
+function CourseCardExample({ title, subtitle, color }: { title: string; subtitle: string; color: string }) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        minWidth: 0,
+        background: '#fff',
+        border: '1px solid rgba(0,0,0,0.09)',
+        borderRadius: 12,
+        padding: '12px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+        <div
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 8,
+            background: color + '1a',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <BookOpen size={13} color={color} strokeWidth={1.75} />
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#111', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {title}
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: 11, color: '#999' }}>{subtitle}</span>
+        <ChevronRight size={12} color="#ccc" />
+      </div>
+    </div>
+  );
+}
+
+function ChatBubbleExample() {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div
+          style={{
+            background: 'var(--acc)',
+            color: '#fff',
+            borderRadius: '12px 12px 3px 12px',
+            padding: '8px 12px',
+            fontSize: 12.5,
+            lineHeight: 1.5,
+            maxWidth: 260,
+          }}
+        >
+          I don&apos;t understand why we set the determinant to zero.
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <div
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 6,
+            background: 'var(--acc)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <GraduationCap size={11} color="#fff" strokeWidth={2} />
+        </div>
+        <div
+          style={{
+            background: '#fff',
+            border: '1px solid rgba(0,0,0,0.09)',
+            borderRadius: '3px 12px 12px 12px',
+            padding: '8px 12px',
+            fontSize: 12.5,
+            lineHeight: 1.5,
+            color: '#111',
+            maxWidth: 280,
+          }}
+        >
+          Good question — what does that determinant tell us about the matrix?
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const CONSOLE_TABS = [
+  { label: 'Assignments', icon: BookOpen, active: true },
+  { label: 'Students', icon: Users, active: false },
+  { label: 'Insights', icon: BarChart2, active: false },
+];
+
+function ConsoleNavExample() {
+  return (
+    <div style={{ background: '#fff', borderRadius: 10, border: '1px solid rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px 0' }}>
+        <div
+          style={{
+            width: 24,
+            height: 24,
+            borderRadius: 7,
+            background: 'var(--acc)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <GraduationCap size={12} color="#fff" />
+        </div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111' }}>Calculus I — Section 3</div>
+      </div>
+      <div style={{ display: 'flex', gap: 2, padding: '10px 14px 0' }}>
+        {CONSOLE_TABS.map(({ label, icon: Icon, active }) => (
+          <div
+            key={label}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '6px 11px',
+              fontSize: 11.5,
+              fontWeight: active ? 600 : 400,
+              color: active ? 'var(--acc)' : '#999',
+              borderBottom: active ? '2px solid var(--acc)' : '2px solid transparent',
+            }}
+          >
+            <Icon size={11} />
+            {label}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const MATERIAL_ROWS: { name: string; access: 'Students' | 'Bot only' | 'Hidden' }[] = [
+  { name: 'Week 2 — Lecture notes.pdf', access: 'Students' },
+  { name: 'Problem Set 4.pdf', access: 'Students' },
+  { name: 'Problem Set 4 — Answer key.pdf', access: 'Hidden' },
+];
+
+const ACCESS_COLOR: Record<string, string> = { Students: '#2b8a5f', 'Bot only': '#c0631a', Hidden: '#999' };
+
+function MaterialListExample() {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {MATERIAL_ROWS.map((m) => (
+        <div
+          key={m.name}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 9,
+            background: '#fff',
+            border: '1px solid rgba(0,0,0,0.08)',
+            borderRadius: 8,
+            padding: '8px 11px',
+          }}
+        >
+          <FileText size={13} color="#999" strokeWidth={1.75} />
+          <span style={{ flex: 1, fontSize: 12, color: '#333', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {m.name}
+          </span>
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: ACCESS_COLOR[m.access],
+              background: ACCESS_COLOR[m.access] + '15',
+              borderRadius: 5,
+              padding: '2px 7px',
+              flexShrink: 0,
+            }}
+          >
+            {m.access}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function StudentTab() {
   return (
     <>
@@ -37,6 +254,12 @@ function StudentTab() {
         drop straight into that class&apos;s tutor — each course has its own separate chat
         history and its own set of materials, so nothing bleeds between classes.
       </Section>
+      <Example caption="Your course dashboard — one card per class">
+        <div style={{ display: 'flex', gap: 12 }}>
+          <CourseCardExample title="Calculus I" subtitle="Math · Ms. Rivera" color="#5b4ef5" />
+          <CourseCardExample title="AP Physics" subtitle="Science · Mr. Okafor" color="#2b8a5f" />
+        </div>
+      </Example>
       <Section title="The chat itself">
         The tutor is grounded in your teacher&apos;s own materials for that class — the same
         slides, notes, and problem sets they actually used — not a generic answer pulled from
@@ -44,6 +267,9 @@ function StudentTab() {
         (like picking up an assignment or reviewing a recent topic), or you can just start
         typing.
       </Section>
+      <Example caption="A real exchange — grounded and guiding, not a generic answer">
+        <ChatBubbleExample />
+      </Example>
       <Section title="Socratic, not just answers">
         Rather than handing you a finished solution, the tutor is built to guide you toward it —
         asking questions, offering hints, and following the same sequencing your teacher actually
@@ -67,12 +293,18 @@ function TeacherTab() {
         Each class you teach has its own console with three views: Assignments, Students, and
         Insights — everything scoped to that one class.
       </Section>
+      <Example caption="The teacher console — Assignments, Students, and Insights">
+        <ConsoleNavExample />
+      </Example>
       <Section title="Materials power the tutor">
         The materials you upload — slides, notes, problem sets — are what the student-facing
         tutor actually draws from. You review and approve material before it&apos;s used, so
         you stay in control of exactly what the tutor is grounded in and how it&apos;s
         sequenced.
       </Section>
+      <Example caption="Each item's access level controls what the tutor — and students — can see">
+        <MaterialListExample />
+      </Example>
       <Section title="Assignments & roster">
         Create and manage assignments, and manage who&apos;s enrolled via your class roster and
         join code.

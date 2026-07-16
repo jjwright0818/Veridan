@@ -19,13 +19,15 @@ interface Props {
   courseName: string;
   courseCode: string;
   subject: string;
+  startDate: string | null;
   onClose: () => void;
-  onSave: (updated: { name: string; subject: string }) => Promise<string | null>;
+  onSave: (updated: { name: string; subject: string; startDate: string | null }) => Promise<string | null>;
 }
 
-export default function CourseSettingsModal({ courseName, courseCode, subject, onClose, onSave }: Props) {
+export default function CourseSettingsModal({ courseName, courseCode, subject, startDate, onClose, onSave }: Props) {
   const [name, setName] = useState(courseName);
   const [sub, setSub] = useState(subject);
+  const [start, setStart] = useState(startDate ?? '');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -52,7 +54,7 @@ export default function CourseSettingsModal({ courseName, courseCode, subject, o
     e.preventDefault();
     setError('');
     setSubmitting(true);
-    const err = await onSave({ name, subject: sub });
+    const err = await onSave({ name, subject: sub, startDate: start || null });
     setSubmitting(false);
     if (err) {
       setError(err);
@@ -202,6 +204,25 @@ export default function CourseSettingsModal({ courseName, courseCode, subject, o
                 ▾
               </div>
             </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: 12.5, fontWeight: 500, color: '#555', display: 'block', marginBottom: 6 }}>
+              Term start date <span style={{ color: '#bbb', fontWeight: 400 }}>(optional)</span>
+            </label>
+            <input
+              type="date"
+              value={start}
+              onChange={(e) => setStart(e.target.value)}
+              style={inputStyle}
+              onFocus={(el) => { el.currentTarget.style.borderColor = 'var(--acc)'; }}
+              onBlur={(el) => { el.currentTarget.style.borderColor = 'rgba(0,0,0,0.13)'; }}
+            />
+            <p style={{ fontSize: 12, color: '#bbb', marginTop: 5, marginBottom: 0 }}>
+              The first day of class. Stored for future use in resolving relative dates (like
+              &quot;due at the end of week 2&quot;) in uploaded materials — not applied
+              automatically yet.
+            </p>
           </div>
 
           {error && (
