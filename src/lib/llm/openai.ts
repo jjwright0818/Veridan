@@ -1,157 +1,28 @@
 import OpenAI from 'openai';
 import { buildClassifyAndReviewPrompt } from './prompts/classify-and-review';
-import {
-  buildResponseSchema,
-  parseChatModelOutput,
-  buildWalkthroughSchema,
-  parseWalkthroughGenerationOutput,
-  buildWalkthroughTurnSchema,
-  parseWalkthroughTurnOutput,
-  type ChatModelOutput,
-  type WalkthroughGenerationOutput,
-  type WalkthroughTurnOutput,
-} from '@/lib/rag/prompt';
-import type { ChatTurn, AttachedFile, TokenUsage } from './chat';
+import { logLlmUsage } from './usage';
 
-// Ingestion-only OpenAI client — separate API key from the student-chat
-// model (see .env.example), for usage attribution and blast-radius
-// reasons, not a functional requirement.
+// Ingestion-only OpenAI client (cost refactor Phase 2 dropped GPT as a
+// chat provider entirely — see src/lib/llm/anthropic.ts, now the only
+// path a student's message ever reaches a model through). This file
+// only ever handles teacher-upload-time classification/review and
+// embeddings — Anthropic has no embeddings product, so this stays a
+// genuinely different provider for that reason alone, not a
+// student-facing alternative anymore.
 export function createOpenAIClient() {
   return new OpenAI({ apiKey: process.env.OPENAI_INGESTION_API_KEY! });
-}
-
-// Separate client + key for the chat (Terra) path — same reasoning as
-// above, kept as two distinct keys rather than reusing the ingestion one.
-function createOpenAIChatClient() {
-  return new OpenAI({ apiKey: process.env.OPENAI_CHAT_API_KEY! });
 }
 
 // Runs once per upload, not per chat message — mini tier is plenty and
 // meaningfully cheaper than full-size models for a one-time job.
 const EXTRACT_MODEL = 'gpt-5.4-mini';
 const EMBED_MODEL = 'text-embedding-3-small';
-
-// Student chat, GPT side (2026-07-10) — paired with Sonnet 5 on the
-// Anthropic side (anthropic.ts); the student's model picker chooses
-// between them directly (src/lib/llm/chat.ts). `xhigh` reasoning effort
-// for the same reason it mattered for Luna (Step 3.6): every gpt-5.6
-// model defaults to `medium` effort unless told otherwise, and Artificial
-// Analysis's published Terra benchmark (Intelligence Index 55) was the
-// top-effort config, not the default — omitting this would quietly run
-// Terra below the capability its benchmark number implies.
-const CHAT_MODEL = 'gpt-5.6-terra';
-// Delivery tier for an active problem walkthrough (Step 3.17) — the
-// cheap responder within the GPT family, paired with WALKTHROUGH_TURN_MODEL
-// on the Anthropic side (anthropic.ts's claude-haiku-4-5). Never the
-// student's primary chat model. Carried-over, still-open caveat from
-// Step 3.6/3.7: Luna's hallucination/reliability behavior was never
-// independently validated in this project (that's the actual reason
-// chat moved to Anthropic entirely back then) — this narrower,
-// windowed-content delivery role mitigates but doesn't eliminate that
-// risk, and it's worth real testing before trusting this in front of
-// students at any real volume.
-const WALKTHROUGH_TURN_MODEL = 'gpt-5.6-luna';
-
-function toUsage(usage: OpenAI.Responses.ResponseUsage | null | undefined): TokenUsage {
-  return { inputTokens: usage?.input_tokens ?? 0, outputTokens: usage?.output_tokens ?? 0 };
-}
-
-// No manual cache_control needed here the way anthropic.ts needs it —
-// OpenAI's automatic prompt caching applies to any repeated prefix
-// without opting in, so resending the same growing history/instructions
-// each turn (required regardless, this API is stateless too) is already
-// eligible for the cached rate on its own.
-export async function openaiChatComplete(
-  system: string,
-  userContent: string,
-  history: ChatTurn[],
-  maxTokens: number,
-  includeTitle: boolean,
-  file: AttachedFile | null = null
-): Promise<{ output: ChatModelOutput; usage: TokenUsage }> {
-  const client = createOpenAIChatClient();
-
-  // A student's own ad hoc attachment (Step 3.13) — native input_file/
-  // input_image content on this one turn only, never Mathpix'd
-  // (ephemeral and ungraded, not course material) and never part of
-  // `history` on a later turn.
-  const userContentParts: OpenAI.Responses.ResponseInputContent[] = [];
-  if (file) {
-    const dataUrl = `data:${file.mimeType};base64,${file.buffer.toString('base64')}`;
-    if (file.mimeType === 'application/pdf') {
-      userContentParts.push({ type: 'input_file', filename: file.name, file_data: dataUrl });
-    } else {
-      userContentParts.push({ type: 'input_image', detail: 'auto', image_url: dataUrl });
-    }
-  }
-  userContentParts.push({ type: 'input_text', text: userContent });
-
-  const response = await client.responses.create({
-    model: CHAT_MODEL,
-    instructions: system,
-    input: [
-      ...history.map((turn) => ({ role: turn.role, content: turn.content })),
-      { role: 'user', content: userContentParts },
-    ],
-    max_output_tokens: maxTokens,
-    reasoning: { effort: 'xhigh' },
-    text: { format: { type: 'json_schema', name: 'chat_turn', schema: buildResponseSchema(includeTitle), strict: true } },
-  });
-  return { output: parseChatModelOutput(response.output_text), usage: toUsage(response.usage) };
-}
-
-// One-time precompute for a cached problem walkthrough — Terra, no
-// history/attachment (a single self-contained solve), run once per
-// (material, problem number) ever and cached, not per student or turn.
-export async function openaiGenerateWalkthrough(
-  instructions: string,
-  maxTokens: number
-): Promise<{ output: WalkthroughGenerationOutput; usage: TokenUsage }> {
-  const client = createOpenAIChatClient();
-  const response = await client.responses.create({
-    model: CHAT_MODEL,
-    input: [{ role: 'user', content: instructions }],
-    max_output_tokens: maxTokens,
-    reasoning: { effort: 'xhigh' },
-    text: { format: { type: 'json_schema', name: 'walkthrough', schema: buildWalkthroughSchema(), strict: true } },
-  });
-  return { output: parseWalkthroughGenerationOutput(response.output_text), usage: toUsage(response.usage) };
-}
-
-// Per-turn delivery for an active walkthrough — Luna by default (the
-// cheap responder within the GPT family), or Terra when tier is
-// 'escalation' — a turn Luna flagged as outside what it was given
-// (onTrack: false) gets one real turn from the same model that solved
-// the problem in the first place, still within the same schema
-// (studentAttempted still gates step-advancement; onTrack is irrelevant
-// at this tier and ignored by the caller). `xhigh` effort is not
-// optional for the delivery tier — Step 3.6 found the bare model string
-// defaults to `medium`, which benchmarks meaningfully weaker (Intelligence
-// Index 38 vs 51 at `xhigh`). `system` is the behavioral prompt plus the
-// walkthrough context (src/lib/chat/walkthrough.ts's buildWindowedContext
-// for delivery, buildFullContext for escalation) concatenated by the caller.
-export async function openaiWalkthroughTurn(
-  system: string,
-  userContent: string,
-  history: ChatTurn[],
-  maxTokens: number,
-  includeTitle: boolean,
-  tier: 'delivery' | 'escalation' = 'delivery'
-): Promise<{ output: WalkthroughTurnOutput; usage: TokenUsage }> {
-  const client = createOpenAIChatClient();
-  const response = await client.responses.create({
-    model: tier === 'escalation' ? CHAT_MODEL : WALKTHROUGH_TURN_MODEL,
-    instructions: system,
-    input: [
-      ...history.map((turn) => ({ role: turn.role, content: turn.content })),
-      { role: 'user', content: userContent },
-    ],
-    max_output_tokens: maxTokens,
-    reasoning: { effort: 'xhigh' },
-    text: { format: { type: 'json_schema', name: 'walkthrough_turn', schema: buildWalkthroughTurnSchema(includeTitle), strict: true } },
-  });
-  return { output: parseWalkthroughTurnOutput(response.output_text), usage: toUsage(response.usage) };
-}
+// classifyAndReview is the one OpenAI call in this file that had no
+// output cap at all — input already scales with document length
+// (uncapped, pre-chunking), so at minimum the output side shouldn't be
+// unbounded too. Generous: per-line verdicts + image descriptions for a
+// large document is real volume, this just backstops a runaway response.
+const CLASSIFY_REVIEW_MAX_OUTPUT_TOKENS = 16384;
 
 export interface Classification {
   sectionId: string | null;
@@ -249,6 +120,16 @@ export async function classifyAndReview(
   const response = await client.responses.create({
     model: EXTRACT_MODEL,
     input: [{ role: 'user', content }],
+    max_output_tokens: CLASSIFY_REVIEW_MAX_OUTPUT_TOKENS,
+  });
+  // Bypasses the chat.ts chokepoint (no session, no scrubbing needed —
+  // this is teacher-uploaded material, not student chat), so it logs
+  // usage directly rather than through chat.ts's orchestration functions.
+  void logLlmUsage('classifyAndReview', 'openai', EXTRACT_MODEL, null, {
+    inputTokens: response.usage?.input_tokens ?? 0,
+    outputTokens: response.usage?.output_tokens ?? 0,
+    cacheReadTokens: response.usage?.input_tokens_details?.cached_tokens ?? 0,
+    cacheCreationTokens: 0,
   });
 
   const raw = parseModelJson<RawResponse>(response.output_text);
@@ -276,5 +157,13 @@ export async function classifyAndReview(
 export async function embed(texts: string[]): Promise<number[][]> {
   const client = createOpenAIClient();
   const response = await client.embeddings.create({ model: EMBED_MODEL, input: texts });
+  // No output/cache concept for an embeddings call — prompt_tokens is the
+  // only real signal the API returns.
+  void logLlmUsage('embed', 'openai', EMBED_MODEL, null, {
+    inputTokens: response.usage?.prompt_tokens ?? 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+  });
   return response.data.map((d) => d.embedding);
 }

@@ -92,6 +92,28 @@ export async function setSessionTitle(sessionId: string, title: string): Promise
   if (error) throw new Error(error.message);
 }
 
+// "Which file are we talking about" for this conversation — set once at
+// creation (createSession above), from whatever main section happened
+// to be selected on the very first message, and never updated or read
+// again until now. That's the actual bug behind "I have no ability to
+// see course material" for a plain followup like "let's do question 5":
+// attachments are per-message by design (Composer.tsx clears them after
+// send), so once a conversation moves a few turns past the message that
+// actually had something attached, there was nothing left anywhere —
+// client or server — remembering what file this session was even about.
+export async function getSessionSection(sessionId: string): Promise<string | null> {
+  const db = createAdminClient();
+  const { data, error } = await db.from('chat_sessions').select('attached_section_id').eq('id', sessionId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.attached_section_id as string | null) ?? null;
+}
+
+export async function updateSessionSection(sessionId: string, sectionId: string): Promise<void> {
+  const db = createAdminClient();
+  const { error } = await db.from('chat_sessions').update({ attached_section_id: sectionId }).eq('id', sessionId);
+  if (error) throw new Error(error.message);
+}
+
 export interface DisplayMessage {
   id: string;
   role: 'user' | 'assistant';

@@ -1,4 +1,7 @@
-export const DEFAULT_ACCENT = '#5b4ef5';
+// Soft rose-red rather than a true red, deliberately, so it doesn't
+// read as an error/destructive state next to the app's existing
+// #dc2626 error text.
+export const DEFAULT_ACCENT = '#e8637a';
 
 function hexRgb(h: string): [number, number, number] {
   const c = h.replace('#', '').padEnd(6, '0');

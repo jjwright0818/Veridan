@@ -3,10 +3,8 @@
 import { useState, useRef, useEffect } from 'react';
 import {
   Plus,
-  Sparkles,
   ArrowUp,
   ArrowLeft,
-  ChevronDown,
   FileText,
   X,
   Upload,
@@ -19,24 +17,14 @@ import {
 import type { Course } from '@/lib/courses';
 import { api } from '@/lib/api';
 
-export type ModelId = 'claude' | 'gpt4' | 'notes-only';
+// Cost refactor Phase 2 — GPT dropped entirely as a chat provider
+// (Claude is the only one left), so there's no real model *choice*
+// anymore, just whether this message goes through the tutor or returns
+// raw source passages. The picker collapsed to a toggle to match.
+export type ModelId = 'claude' | 'notes-only';
 
-interface ModelDef {
-  id: ModelId;
-  label: string;
-  sublabel?: string;
-  info?: string;
-}
-
-const MODELS: ModelDef[] = [
-  { id: 'claude', label: 'Claude', sublabel: 'Sonnet 5' },
-  { id: 'gpt4', label: 'GPT-5.6', sublabel: 'Terra' },
-  {
-    id: 'notes-only',
-    label: 'Notes only',
-    info: 'Returns source passages from your teacher\'s materials without any LLM calls or AI-generated output.',
-  },
-];
+const NOTES_ONLY_INFO =
+  "Returns source passages from your teacher's materials without any LLM calls or AI-generated output.";
 
 interface StudentSection {
   id: string;
@@ -241,7 +229,18 @@ function MaterialPanel({
 interface ComposerProps {
   value: string;
   onChange: (v: string) => void;
-  onSend: (message: string, model: ModelId, mainSectionId?: string, attachedMaterialIds?: string[], file?: File) => void;
+  onSend: (
+    message: string,
+    model: ModelId,
+    mainSectionId?: string,
+    attachedMaterialIds?: string[],
+    file?: File,
+    // Human-readable labels only (section title / material names / file
+    // name) — for ChatPage to show above this turn in the thread so a
+    // student can track what was in context. Not used for the actual
+    // API call, which still goes by id/file.
+    attachmentLabels?: string[]
+  ) => void;
   course: Course;
 }
 
@@ -252,7 +251,7 @@ interface ComposerProps {
 const PREFERRED_MODEL_KEY = 'preferredChatModel';
 
 function isModelId(value: string | null): value is ModelId {
-  return value === 'claude' || value === 'gpt4' || value === 'notes-only';
+  return value === 'claude' || value === 'notes-only';
 }
 
 // Passed straight to the model as native document/image input, not run
@@ -260,6 +259,15 @@ function isModelId(value: string | null): value is ModelId {
 // course material, so paying for OCR on it isn't warranted. Kept small
 // deliberately: this rides in the same request as everything else, not
 // a separate upload pipeline with its own storage.
+// Roughly 7 lines at the composer's font size — enough room to see a
+// real paragraph while typing before it switches to scrolling instead
+// of continuing to grow.
+const MAX_TEXTAREA_HEIGHT = 200;
+// Matches the width ChatThread/WelcomeCards content is centered within
+// — one consistent reading column for the whole chat, composer included,
+// rather than a full-bleed input under a narrower message column.
+const COMPOSER_MAX_WIDTH = 800;
+
 const MAX_FILE_BYTES = 1024 * 1024; // 1MB
 const SUPPORTED_FILE_TYPES = new Set([
   'application/pdf',
@@ -272,7 +280,6 @@ const SUPPORTED_FILE_TYPES = new Set([
 ]);
 
 export default function Composer({ value, onChange, onSend, course }: ComposerProps) {
-  const [modelOpen, setModelOpen] = useState(false);
   // Starts at the same default on server and client to avoid a hydration
   // mismatch — the real stored preference (if any) is applied right
   // after mount, in the effect below, not during initial render.
@@ -297,13 +304,25 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
   const [fileError, setFileError] = useState<string | null>(null);
 
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const model = MODELS.find((m) => m.id === selectedModel)!;
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grows with content up to a cap, then scrolls internally rather than
+  // pushing the composer to dominate the screen on a long paste — height
+  // is measured directly off the element (scrollHeight), not derived
+  // from line-counting, so it stays correct across font sizes/wrapping.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const next = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden';
+  }, [value]);
 
   // Close all menus on outside click
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setModelOpen(false);
         setPlusMenuOpen(false);
         setMaterialPanelOpen(false);
       }
@@ -319,7 +338,19 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
     // attached file (below), but don't send one through regardless.
     const file = selectedModel === 'notes-only' ? undefined : (attachedFile ?? undefined);
     const materialIds = attachedMaterials.map((m) => m.id);
-    onSend(text, selectedModel, mainSection?.id, materialIds.length > 0 ? materialIds : undefined, file);
+    const attachmentLabels = [
+      ...(mainSection ? [mainSection.title] : []),
+      ...attachedMaterials.map((m) => m.name),
+      ...(file ? [file.name] : []),
+    ];
+    onSend(
+      text,
+      selectedModel,
+      mainSection?.id,
+      materialIds.length > 0 ? materialIds : undefined,
+      file,
+      attachmentLabels.length > 0 ? attachmentLabels : undefined
+    );
     onChange('');
     // mainSection is deliberately NOT cleared — see its declaration above.
     setAttachedMaterials([]);
@@ -340,13 +371,13 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
     }
   }
 
-  function handleSelectModel(id: ModelId) {
-    setSelectedModel(id);
-    window.localStorage.setItem(PREFERRED_MODEL_KEY, id);
-    setModelOpen(false);
+  function handleToggleNotesOnly() {
+    const next: ModelId = selectedModel === 'notes-only' ? 'claude' : 'notes-only';
+    setSelectedModel(next);
+    window.localStorage.setItem(PREFERRED_MODEL_KEY, next);
     // Notes only has no model call to hand a file to — rather than
     // silently drop it at send time, clear it now and say why.
-    if (id === 'notes-only' && attachedFile) {
+    if (next === 'notes-only' && attachedFile) {
       setAttachedFile(null);
       setFileError("Notes only can't use an attached file — it was removed.");
     }
@@ -375,10 +406,15 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
   }
 
   return (
-    <div ref={wrapperRef} style={{ padding: '12px 24px 24px', flexShrink: 0 }}>
-      {/* Composer box */}
+    <div
+      ref={wrapperRef}
+      style={{ padding: '12px 24px 24px', flexShrink: 0, display: 'flex', justifyContent: 'center' }}
+    >
+      {/* Composer box — centered, capped width, not full-bleed */}
       <div
         style={{
+          width: '100%',
+          maxWidth: COMPOSER_MAX_WIDTH,
           background: '#fff',
           borderRadius: 16,
           border: '1px solid rgba(0,0,0,0.1)',
@@ -475,14 +511,16 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
           <div style={{ padding: '8px 14px 0', fontSize: 12.5, color: '#dc2626' }}>{fileError}</div>
         )}
 
-        {/* Textarea */}
+        {/* Textarea — auto-grows with content up to MAX_TEXTAREA_HEIGHT
+            (see the effect above), then scrolls internally */}
         <textarea
+          ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          onFocus={() => { setMaterialPanelOpen(false); setPlusMenuOpen(false); setModelOpen(false); }}
+          onFocus={() => { setMaterialPanelOpen(false); setPlusMenuOpen(false); }}
           placeholder={`Ask your tutor anything about ${course.code}…`}
-          rows={2}
+          rows={1}
           style={{
             width: '100%',
             padding: '14px 16px 8px',
@@ -495,6 +533,8 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
             lineHeight: 1.5,
             fontFamily: 'inherit',
             borderRadius: '16px 16px 0 0',
+            overflowWrap: 'break-word',
+            wordBreak: 'break-word',
           }}
         />
 
@@ -522,7 +562,7 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
             )}
 
             <button
-              onClick={() => { setPlusMenuOpen((o) => !o); setModelOpen(false); setMaterialPanelOpen(false); }}
+              onClick={() => { setPlusMenuOpen((o) => !o); setMaterialPanelOpen(false); }}
               style={{
                 width: 34,
                 height: 34,
@@ -601,124 +641,58 @@ export default function Composer({ value, onChange, onSend, course }: ComposerPr
             )}
           </div>
 
-          {/* Model picker */}
-          <div style={{ position: 'relative' }}>
+          {/* Notes-only toggle — replaces the old model picker now that
+              Claude is the only chat provider (cost refactor Phase 2);
+              this is a mode switch, not a choice between models. */}
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <button
-              onClick={() => { setModelOpen((o) => !o); setPlusMenuOpen(false); setMaterialPanelOpen(false); }}
+              onClick={handleToggleNotesOnly}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
                 padding: '6px 12px',
                 borderRadius: 9,
-                border: '1px solid rgba(0,0,0,0.13)',
-                background: 'transparent',
-                color: '#444',
+                border: selectedModel === 'notes-only' ? '1px solid var(--acc)' : '1px solid rgba(0,0,0,0.13)',
+                background: selectedModel === 'notes-only' ? 'var(--acc-muted)' : 'transparent',
+                color: selectedModel === 'notes-only' ? 'var(--acc)' : '#444',
                 fontSize: 13,
                 fontWeight: 500,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
               }}
             >
-              {selectedModel === 'notes-only' ? (
-                <FileText size={14} color="var(--acc)" />
-              ) : (
-                <Sparkles size={14} color="var(--acc)" />
-              )}
-              {selectedModel === 'notes-only'
-                ? 'Notes only'
-                : `${model.label} ${model.sublabel ?? ''}`.trim()}
-              <ChevronDown size={13} color="#999" />
+              <FileText size={14} color={selectedModel === 'notes-only' ? 'var(--acc)' : '#888'} />
+              Notes only
             </button>
-
-            {/* Model dropdown */}
-            {modelOpen && (
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: 'calc(100% + 6px)',
-                  left: 0,
-                  background: '#fff',
-                  border: '1px solid rgba(0,0,0,0.1)',
-                  borderRadius: 12,
-                  boxShadow: '0 8px 30px rgba(0,0,0,0.1)',
-                  overflow: 'visible',
-                  zIndex: 300,
-                  minWidth: 220,
-                }}
-              >
-                {MODELS.map((m, idx) => (
-                  <button
-                    key={m.id}
-                    onClick={() => handleSelectModel(m.id)}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '10px 14px',
-                      background: m.id === selectedModel ? 'var(--acc-muted)' : 'transparent',
-                      border: 'none',
-                      borderBottom: idx < MODELS.length - 1 ? '1px solid rgba(0,0,0,0.05)' : 'none',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                  >
-                    {m.id === 'notes-only' ? (
-                      <FileText size={14} color={m.id === selectedModel ? 'var(--acc)' : '#888'} />
-                    ) : (
-                      <Sparkles size={14} color={m.id === selectedModel ? 'var(--acc)' : '#888'} />
-                    )}
-                    <span
-                      style={{
-                        fontSize: 13.5,
-                        fontWeight: 500,
-                        color: m.id === selectedModel ? 'var(--acc)' : '#111',
-                        flex: 1,
-                      }}
-                    >
-                      {m.label}
-                      {m.sublabel && (
-                        <span style={{ fontWeight: 400, color: '#aaa', marginLeft: 5 }}>{m.sublabel}</span>
-                      )}
-                    </span>
-
-                    {/* ⓘ tooltip for notes-only */}
-                    {m.info && (
-                      <div
-                        style={{ position: 'relative', display: 'flex', alignItems: 'center' }}
-                        onMouseEnter={() => setNotesInfoVisible(true)}
-                        onMouseLeave={() => setNotesInfoVisible(false)}
-                      >
-                        <Info size={14} color="#ccc" style={{ cursor: 'help' }} />
-                        {notesInfoVisible && (
-                          <div
-                            style={{
-                              position: 'absolute',
-                              right: 'calc(100% + 8px)',
-                              top: '50%',
-                              transform: 'translateY(-50%)',
-                              width: 240,
-                              background: '#333',
-                              color: '#fff',
-                              borderRadius: 9,
-                              padding: '9px 12px',
-                              fontSize: 12.5,
-                              lineHeight: 1.5,
-                              zIndex: 500,
-                              pointerEvents: 'none',
-                              boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
-                            }}
-                          >
-                            {m.info}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
+            <div
+              style={{ position: 'relative', display: 'flex', alignItems: 'center', marginLeft: 4 }}
+              onMouseEnter={() => setNotesInfoVisible(true)}
+              onMouseLeave={() => setNotesInfoVisible(false)}
+            >
+              <Info size={14} color="#ccc" style={{ cursor: 'help' }} />
+              {notesInfoVisible && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: 'calc(100% + 8px)',
+                    left: 0,
+                    width: 240,
+                    background: '#333',
+                    color: '#fff',
+                    borderRadius: 9,
+                    padding: '9px 12px',
+                    fontSize: 12.5,
+                    lineHeight: 1.5,
+                    zIndex: 500,
+                    pointerEvents: 'none',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+                  }}
+                >
+                  {NOTES_ONLY_INFO}
+                </div>
+              )}
+            </div>
           </div>
 
           <div style={{ flex: 1 }} />

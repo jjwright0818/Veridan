@@ -77,6 +77,27 @@ pre {
   animation: spin 0.8s linear infinite;
 }
 
+/* "Thinking…" indicator (ChatThread) — a lighter/darker band sweeps
+   across the text, same idea as Claude/ChatGPT's own loading state,
+   rather than a static gray label. */
+@keyframes thinking-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.thinking-shimmer {
+  background-image: linear-gradient(90deg, #bbb 0%, #bbb 35%, #333 50%, #bbb 65%, #bbb 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: thinking-shimmer 1.6s linear infinite;
+}
+
 /* Chat assistant messages (ChatMarkdown) — sane defaults for rendered
    Markdown inside a chat bubble. Real block elements now (paragraphs,
    lists, headings from react-markdown), not a plain-text dump, so they
@@ -88,7 +109,9 @@ pre {
   margin-bottom: 0;
 }
 .chat-markdown p {
-  margin: 0 0 10px;
+  /* A full blank-line's worth of separation between paragraphs, not
+     just a modest gap — roughly one line-height at this font size. */
+  margin: 0 0 1.4em;
 }
 .chat-markdown ul,
 .chat-markdown ol {
@@ -118,4 +141,24 @@ pre {
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 0.92em;
+}
+/* Prose wraps to the next line rather than forcing horizontal scroll —
+   a long URL or unbroken token shouldn't widen the bubble. Multi-line
+   code blocks and KaTeX display equations are the deliberate exception
+   (own horizontal scroll, standard convention for both) rather than
+   wrapping mid-expression. */
+.chat-markdown p,
+.chat-markdown li {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.chat-markdown pre {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.chat-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding-bottom: 2px;
 }

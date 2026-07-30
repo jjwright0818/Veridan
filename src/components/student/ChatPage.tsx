@@ -61,9 +61,10 @@ export default function ChatPage({ courseId, course, backHref, backLabel }: Chat
     model: ModelId,
     mainSectionId?: string,
     attachedMaterialIds?: string[],
-    file?: File
+    file?: File,
+    attachmentLabels?: string[]
   ) {
-    const userMsg: Message = { id: nextMessageId(), role: 'user', content: text };
+    const userMsg: Message = { id: nextMessageId(), role: 'user', content: text, attachments: attachmentLabels };
     setMessages((m) => [...m, userMsg]);
     setView('chat');
 
@@ -110,6 +111,9 @@ export default function ChatPage({ courseId, course, backHref, backLabel }: Chat
         role: 'assistant',
         mode: data?.mode,
         content: data?.reply ?? `Something went wrong: ${error}`,
+        // Not for notes-only — that's quoted source material, not a
+        // generated conversational reply, so it should just appear.
+        animate: !data?.mode,
       },
     ]);
 
