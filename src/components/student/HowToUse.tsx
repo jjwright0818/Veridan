@@ -6,8 +6,6 @@ import {
   ChevronRight,
   GraduationCap,
   Plus,
-  Sparkles,
-  ChevronDown,
   ArrowUp,
   ArrowLeft,
   Upload,
@@ -53,14 +51,13 @@ const STEPS: Step[] = [
     ),
   },
   {
-    title: 'Choosing a model',
+    title: 'Notes only mode',
     highlight: 'model',
     description: (
       <>
-        Switch between <strong>Claude Sonnet 5</strong> and <strong>GPT-5.6 Terra</strong> — both
-        follow the same materials-grounded, Socratic approach, so pick whichever explains things
-        best to you. <strong>Notes only</strong> skips the AI and returns your teacher&apos;s
-        source passages directly. Your choice is remembered next time.
+        Toggle <strong>Notes only</strong> to get your teacher&apos;s own material back word for
+        word — no AI-written explanation, just the exact source passage. Otherwise you get the
+        full materials-grounded, Socratic tutor. Your choice is remembered next time.
       </>
     ),
   },
@@ -314,47 +311,6 @@ function MiniDashboard({ highlight }: { highlight: Highlight }) {
             </div>
           )}
 
-          {/* Model dropdown mock */}
-          {highlight === 'model' && (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: 'calc(100% - 6px)',
-                left: 52,
-                background: '#fff',
-                border: '1px solid rgba(0,0,0,0.1)',
-                borderRadius: 9,
-                boxShadow: '0 6px 20px rgba(0,0,0,0.12)',
-                overflow: 'hidden',
-                zIndex: 20,
-                minWidth: 128,
-              }}
-            >
-              {[
-                { icon: Sparkles, label: 'Claude Sonnet 5', active: true },
-                { icon: Sparkles, label: 'GPT-5.6 Terra', active: false },
-                { icon: FileText, label: 'Notes only', active: false },
-              ].map(({ icon: Icon, label, active }) => (
-                <div
-                  key={label}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '6px 10px',
-                    fontSize: 8.5,
-                    background: active ? 'var(--acc-muted)' : 'transparent',
-                    color: active ? 'var(--acc)' : '#111',
-                    fontWeight: active ? 600 : 400,
-                  }}
-                >
-                  <Icon size={9} color={active ? 'var(--acc)' : '#888'} />
-                  {label}
-                </div>
-              ))}
-            </div>
-          )}
-
           <div
             style={{
               background: '#fff',
@@ -393,9 +349,8 @@ function MiniDashboard({ highlight }: { highlight: Highlight }) {
                   border: '1px solid rgba(0,0,0,0.13)',
                 }}
               >
-                <Sparkles size={9} color="var(--acc)" />
-                <span style={{ fontSize: 8, fontWeight: 500, color: '#444' }}>Claude Sonnet 5</span>
-                <ChevronDown size={8} color="#999" />
+                <FileText size={9} color="#888" />
+                <span style={{ fontSize: 8, fontWeight: 500, color: '#444' }}>Notes only</span>
               </Region>
               <div style={{ flex: 1 }} />
               <div

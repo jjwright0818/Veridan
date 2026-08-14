@@ -12,7 +12,8 @@ interface AuthContextValue {
     email: string,
     password: string,
     name: string,
-    accessKey: string
+    accessKey: string,
+    tosAccepted: boolean
   ) => Promise<{ error: string | null; pendingConfirmation?: boolean }>;
   logout: () => Promise<void>;
   updateProfile: (fields: { firstName: string; lastName: string; nickname: string }) => Promise<{ error: string | null }>;
@@ -41,8 +42,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error: result.error };
   }
 
-  async function signup(email: string, password: string, name: string, accessKey: string) {
-    const result = await identity.signUp(email, password, name, accessKey);
+  async function signup(email: string, password: string, name: string, accessKey: string, tosAccepted: boolean) {
+    const result = await identity.signUp(email, password, name, accessKey, tosAccepted);
     if (result.user) setUser(result.user);
     return { error: result.error, pendingConfirmation: result.pendingConfirmation };
   }

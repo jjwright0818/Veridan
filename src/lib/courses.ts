@@ -33,19 +33,64 @@ export function useMyCourses() {
   return { courses, loading, refresh };
 }
 
+// Shared in-memory cache for per-course data, keyed by course id. Every
+// route under /teacher/[id]/* and /course/[id] calls useCourse for the
+// SAME id as the user navigates between them (main page, dashboard,
+// chat, item edit) — without this, each of those is a brand-new page
+// component mount that redid the exact "/api/classes/:id" fetch that a
+// sibling route had already just made seconds earlier, which is most of
+// the visible loading gap between nav clicks. Deliberately never caches
+// a null/failed result (see loadCourse) so a transient error or an
+// access change still gets re-checked on the next mount instead of
+// sticking for the rest of the session — only successful lookups are
+// cached. Like classMaterialsCache.ts, this is a plain module-level Map
+// that resets on hard reload; that's fine, it only needs to survive the
+// tab's lifetime.
+const courseCache = new Map<string, Course>();
+const courseInFlight = new Map<string, Promise<Course | null>>();
+
+function loadCourse(id: string): Promise<Course | null> {
+  const cached = courseCache.get(id);
+  if (cached !== undefined) return Promise.resolve(cached);
+
+  const existing = courseInFlight.get(id);
+  if (existing) return existing;
+
+  const fetchPromise = api<Course>(`/api/classes/${id}`).then(({ data }) => {
+    courseInFlight.delete(id);
+    if (data) courseCache.set(id, data);
+    return data;
+  });
+  courseInFlight.set(id, fetchPromise);
+  return fetchPromise;
+}
+
+// Fire-and-forget entry point for prefetching — nav surfaces (course
+// picker cards, teacher tab bar) call this on hover/mount, well before
+// the destination page ever mounts its own useCourse(id), so by the
+// time it does, this is very likely already warm.
+export function prefetchCourse(id: string): void {
+  void loadCourse(id);
+}
+
 // undefined = loading, null = not found or not a member
 export function useCourse(id: string) {
-  const [course, setCourse] = useState<Course | null | undefined>(undefined);
+  const [course, setCourse] = useState<Course | null | undefined>(() => courseCache.get(id));
 
   async function refresh() {
     const { data } = await api<Course>(`/api/classes/${id}`);
+    if (data) courseCache.set(id, data);
     setCourse(data);
   }
 
   useEffect(() => {
     let cancelled = false;
-    setCourse(undefined);
-    api<Course>(`/api/classes/${id}`).then(({ data }) => {
+    // Only show the loading state if we don't already have a cached
+    // answer for this id — otherwise render it immediately and let the
+    // fetch (deduped/skipped by loadCourse if already cached) resolve
+    // quietly underneath.
+    if (!courseCache.has(id)) setCourse(undefined);
+    loadCourse(id).then((data) => {
       if (!cancelled) setCourse(data);
     });
     return () => {

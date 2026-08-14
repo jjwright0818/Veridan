@@ -79,7 +79,21 @@ export async function signIn(email: string, password: string): Promise<AuthResul
 // itself still goes through the normal public signUp() below it, so
 // Supabase's own confirmation email keeps working exactly as it always
 // has.
-export async function signUp(email: string, password: string, name: string, accessKey: string): Promise<AuthResult> {
+export async function signUp(
+  email: string,
+  password: string,
+  name: string,
+  accessKey: string,
+  tosAccepted: boolean
+): Promise<AuthResult> {
+  // Server-side backstop for the login form's required checkbox — signUp()
+  // is the one path every signup route (global key or org code) funnels
+  // through, so this is where "no acceptance, no account" is actually
+  // enforced, not just in the form's disabled-button logic.
+  if (!tosAccepted) {
+    return { user: null, error: 'You must accept the Terms of Service to create an account.' };
+  }
+
   const keyRes = await fetch('/api/auth/verify-signup-key', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -91,10 +105,22 @@ export async function signUp(email: string, password: string, name: string, acce
   }
 
   const supabase = createClient();
+  // signupCode: plain user_metadata, same self-editable/not-permission-
+  // bearing tier as `name` — stashed so /api/auth/set-role can later
+  // re-validate it against the organizations table and derive
+  // type/organization_id directly from it (see that route's comment).
+  // Needed because set-role may not run until first sign-in, well after
+  // this accessKey value would otherwise be gone (e.g. when email
+  // confirmation is required and there's no session yet below).
+  //
+  // tosAcceptedAt: same plain user_metadata tier, written at this same
+  // account-creation point (rather than a separate table/route) so it's
+  // captured atomically with the rest of signup, for both the global-key
+  // and org-code paths — both go through this one function.
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { name } },
+    options: { data: { name, signupCode: accessKey, tosAcceptedAt: new Date().toISOString() } },
   });
   if (error) return { user: null, error: mapAuthError(error.message) };
 

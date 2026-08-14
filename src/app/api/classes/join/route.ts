@@ -20,12 +20,25 @@ export async function POST(request: NextRequest) {
   const db = createDbAdmin();
   const { data: klass, error: lookupError } = await db
     .from('classes')
-    .select('id, name, subject, code, owner_id')
+    .select('id, name, subject, code, owner_id, organization_id')
     .eq('code', code)
     .maybeSingle();
 
   if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 });
   if (!klass) return NextResponse.json({ error: 'No course found with that code.' }, { status: 404 });
+
+  // Org boundary (supabase/migrations/0017_organizations.sql): a student
+  // account that itself has an organization_id can only join classes
+  // scoped to that same org. Accounts with no organization_id (every
+  // pre-existing account, plus the still-coexisting global-key signup
+  // path) skip this check entirely and behave exactly as today.
+  const studentOrganizationId = (user.app_metadata?.organization_id as string | undefined) ?? null;
+  if (studentOrganizationId && klass.organization_id !== studentOrganizationId) {
+    return NextResponse.json(
+      { error: 'This course code belongs to a different organization.' },
+      { status: 403 }
+    );
+  }
 
   const existingCode = await findExistingCode(user.email, klass.id);
   if (!existingCode) {

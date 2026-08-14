@@ -89,11 +89,20 @@ export async function POST(request: NextRequest) {
 
   const db = createDbAdmin();
 
+  // Scopes the new class to the creating teacher's own org, if they have
+  // one (supabase/migrations/0017_organizations.sql) — never accepted
+  // from the request body, only ever the creator's own app_metadata, so
+  // there's no client-supplied value to validate against anything. An
+  // account with no organization_id (every pre-existing account, plus
+  // the still-coexisting global-key signup path) stamps null here,
+  // exactly today's behavior.
+  const organizationId = (user.app_metadata?.organization_id as string | undefined) ?? null;
+
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateCode(subject);
     const { data, error } = await db
       .from('classes')
-      .insert({ name, subject, code, owner_id: user.id })
+      .insert({ name, subject, code, owner_id: user.id, organization_id: organizationId })
       .select('id, name, subject, code')
       .single();
 

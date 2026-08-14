@@ -10,6 +10,7 @@ import { buildReviewInstructions } from './review-flagged';
 
 export function buildClassifyAndReviewPrompt(
   existingSections: { id: string; title: string; itemNames: string[] }[],
+  existingTopics: string[],
   hasLines: boolean,
   hasImages: boolean
 ): string {
@@ -17,7 +18,7 @@ export function buildClassifyAndReviewPrompt(
     `You are processing a teacher's course material for a retrieval system.
 The document's full text content is provided below — it has already
 been extracted, you do not need to reproduce it.`,
-    buildClassificationInstructions(existingSections),
+    buildClassificationInstructions(existingSections, existingTopics),
   ];
 
   const reviewInstructions = buildReviewInstructions(hasLines, hasImages);
@@ -35,6 +36,8 @@ been extracted, you do not need to reproduce it.`,
   "closesDate": string | null,
   "access": "Students" | "Bot only" | "Hidden",
   "prerequisites": string[],
+  "topics": string[],
+  "problemNumbers": number[],
   "lineVerdicts": [{ "index": number, "needsReview": boolean, "suggestedText": string }, ...],
   "imageDescriptions": [{ "index": number, "description": string }, ...]
 }

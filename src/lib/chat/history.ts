@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/db/admin';
 import type { ChatTurn } from '@/lib/llm/chat';
+import { stripLoneSurrogates } from '@/lib/chat/sanitize';
 
 // Real conversation persistence (outline.md Phase 3 item #20), keyed to
 // an owner code — a student's pseudonym, or (as of Step 3.10) a
@@ -48,16 +49,34 @@ export async function getOwnedSession(sessionId: string, classId: string, ownerC
 }
 
 // Already-scrubbed, in order — safe to resend directly as multi-turn
-// history to either provider without re-scrubbing.
-export async function getSessionHistory(sessionId: string): Promise<ChatTurn[]> {
+// history to either provider without re-scrubbing. Carries each turn's
+// material_id/problem_label attribution (stamped at persistence time,
+// route.ts) alongside role/content — chatComplete only needs the plain
+// {role, content} shape (full session continuity is the point of
+// ordinary chat), but walkthrough delivery uses the attribution to keep
+// its own history scoped to the problem it's actually delivering (see
+// scopeHistoryToWalkthrough, walkthrough.ts) rather than resending a
+// session's entire transcript — including other problems and asides —
+// on every single delivery call.
+export interface AttributedChatTurn extends ChatTurn {
+  materialId: string | null;
+  problemLabel: string | null;
+}
+
+export async function getSessionHistory(sessionId: string): Promise<AttributedChatTurn[]> {
   const db = createAdminClient();
   const { data, error } = await db
     .from('chat_messages')
-    .select('role, content')
+    .select('role, content, material_id, problem_label')
     .eq('session_id', sessionId)
     .order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
-  return (data ?? []).map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content as string }));
+  return (data ?? []).map((m) => ({
+    role: m.role as 'user' | 'assistant',
+    content: m.content as string,
+    materialId: m.material_id as string | null,
+    problemLabel: m.problem_label as string | null,
+  }));
 }
 
 export interface NewMessage {
@@ -72,10 +91,15 @@ export interface NewMessage {
 
 export async function appendMessage(sessionId: string, message: NewMessage): Promise<void> {
   const db = createAdminClient();
+  // Defensive: a lone UTF-16 surrogate half in model-generated content
+  // (rare, but a real decoding artifact — this app generates heavy
+  // LaTeX/math-symbol content) is rejected outright by Postgres/
+  // PostgREST. Sanitize before it ever reaches the insert. See
+  // sanitize.ts.
   const { error } = await db.from('chat_messages').insert({
     session_id: sessionId,
     role: message.role,
-    content: message.content,
+    content: stripLoneSurrogates(message.content),
     model: message.model ?? null,
     topic: message.topic ?? null,
     struggling: message.struggling ?? false,
@@ -89,6 +113,70 @@ export async function appendMessage(sessionId: string, message: NewMessage): Pro
 export async function setSessionTitle(sessionId: string, title: string): Promise<void> {
   const db = createAdminClient();
   const { error } = await db.from('chat_sessions').update({ title }).eq('id', sessionId);
+  if (error) throw new Error(error.message);
+}
+
+// "Which file are we talking about" for this conversation — set once at
+// creation (createSession above), from whatever main section happened
+// to be selected on the very first message, and never updated or read
+// again until now. That's the actual bug behind "I have no ability to
+// see course material" for a plain followup like "let's do question 5":
+// attachments are per-message by design (Composer.tsx clears them after
+// send), so once a conversation moves a few turns past the message that
+// actually had something attached, there was nothing left anywhere —
+// client or server — remembering what file this session was even about.
+export async function getSessionSection(sessionId: string): Promise<string | null> {
+  const db = createAdminClient();
+  const { data, error } = await db.from('chat_sessions').select('attached_section_id').eq('id', sessionId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.attached_section_id as string | null) ?? null;
+}
+
+export async function updateSessionSection(sessionId: string, sectionId: string): Promise<void> {
+  const db = createAdminClient();
+  const { error } = await db.from('chat_sessions').update({ attached_section_id: sectionId }).eq('id', sessionId);
+  if (error) throw new Error(error.message);
+}
+
+// Chat mode redesign, Step 2 — the explicit pointer that replaced
+// getActiveProgressForSession's old "most recently updated
+// walkthrough_progress row" heuristic (src/lib/chat/walkthrough.ts).
+// null is unambiguously "ordinary chat mode"; a walkthrough id is
+// unambiguously "this session is in delivery mode for that walkthrough
+// right now" — no inference from row timestamps needed anywhere.
+export async function getActiveWalkthroughId(sessionId: string): Promise<string | null> {
+  const db = createAdminClient();
+  const { data, error } = await db.from('chat_sessions').select('active_walkthrough_id').eq('id', sessionId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.active_walkthrough_id as string | null) ?? null;
+}
+
+export async function setActiveWalkthroughId(sessionId: string, walkthroughId: string | null): Promise<void> {
+  const db = createAdminClient();
+  const { error } = await db.from('chat_sessions').update({ active_walkthrough_id: walkthroughId }).eq('id', sessionId);
+  if (error) throw new Error(error.message);
+}
+
+// Ordered, already-verified problems named in one message but not
+// opened yet (open_problem now accepts multiple numbers — see
+// src/lib/rag/prompt.ts). Full-replace semantics, same as this file's
+// other single-column jsonb-shaped fields — callers read, mutate the
+// array in memory, and write the whole thing back.
+export interface QueuedProblem {
+  materialId: string;
+  problemNumber: number;
+}
+
+export async function getQueuedProblems(sessionId: string): Promise<QueuedProblem[]> {
+  const db = createAdminClient();
+  const { data, error } = await db.from('chat_sessions').select('queued_problems').eq('id', sessionId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.queued_problems as QueuedProblem[] | null) ?? [];
+}
+
+export async function setQueuedProblems(sessionId: string, queue: QueuedProblem[]): Promise<void> {
+  const db = createAdminClient();
+  const { error } = await db.from('chat_sessions').update({ queued_problems: queue }).eq('id', sessionId);
   if (error) throw new Error(error.message);
 }
 

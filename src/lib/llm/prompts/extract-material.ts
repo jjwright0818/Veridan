@@ -6,7 +6,8 @@
 // pipeline this feeds into.
 
 export function buildClassificationInstructions(
-  existingSections: { id: string; title: string; itemNames: string[] }[]
+  existingSections: { id: string; title: string; itemNames: string[] }[],
+  existingTopics: string[] = []
 ): string {
   const sectionList =
     existingSections.length > 0
@@ -19,8 +20,15 @@ export function buildClassificationInstructions(
           .join('\n')
       : '(none yet — this is the first material uploaded for this course)';
 
+  const topicList =
+    existingTopics.length > 0
+      ? existingTopics.map((t) => `"${t}"`).join(', ')
+      : '(none yet — this is the first material uploaded for this course)';
+
   return `Existing sections for this course:
 ${sectionList}
+
+Existing topics already used elsewhere in this course: ${topicList}
 
 Estimate the following. Be conservative: if you are not confident,
 default to the stated fallback rather than guessing.
@@ -73,6 +81,36 @@ default to the stated fallback rather than guessing.
   that the section this belongs to should require completion of first.
   Default: empty array. Only relevant if this material is going into a
   brand new section — leave empty if assigning to an existing section.
+- topics: every distinct concept this document actually covers or
+  teaches (e.g. "product rule", "squeeze theorem"), as a short general
+  name each — not a summary of the document, and not restated per
+  problem if the same concept applies to several. Empty array if this
+  document doesn't meaningfully teach any identifiable concept (e.g. a
+  syllabus or logistics page).
+
+  Check the existing topics list above FIRST for each concept you
+  identify: if this document's concept is genuinely the same thing an
+  existing topic already names — even if you'd naturally phrase it
+  differently — reuse that EXACT existing string, do not mint a
+  rephrasing of it ("derivatives of rational functions" when "quotient
+  rule" already exists and means the same thing is wrong; use "quotient
+  rule"). Struggle tracking groups students by exact topic string, so a
+  near-duplicate silently splits one real signal into two. Only add a
+  genuinely new topic string for a concept that isn't already covered by
+  anything in the existing list. When a document covers a broader or
+  narrower slice of an existing topic (e.g. existing "differentiation",
+  this document is specifically "implicit differentiation"), prefer
+  adding the more specific new topic alongside the existing broader one
+  rather than either collapsing into it or replacing it — both can be
+  true (list both) when the document genuinely teaches the narrower
+  thing as its own step.
+- problemNumbers: every numbered problem/question this document
+  contains, as plain integers (e.g. a document with "1.", "2.", ...
+  "15." headings returns [1, 2, ..., 15]). This is a simple presence
+  check, not a judgment call — list every number you can actually see
+  used as a problem/question heading, in the document as given. Empty
+  array if this document has no numbered problems at all (lecture
+  notes, a reading, a syllabus).
 
 Dates must be "YYYY-MM-DD" format or null — no other format, and no
 free-text description of timing, ever. Every estimate you make will be

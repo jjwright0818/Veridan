@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/cron/consolidate-memory", "schedule": "0 9 * * *" }]
+}

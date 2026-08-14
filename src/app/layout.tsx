@@ -3,6 +3,7 @@ import { Onest, JetBrains_Mono } from 'next/font/google';
 import ThemeProvider from '@/components/theme/ThemeProvider';
 import { AuthProvider } from '@/context/AuthContext';
 import 'katex/dist/katex.min.css';
+import 'mathlive/fonts.css';
 import './globals.css';
 
 const onest = Onest({

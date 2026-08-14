@@ -303,6 +303,38 @@ async function findMaterialByName(
   return best;
 }
 
+// Class-wide fallback for when nothing is explicitly in scope — a
+// student naming a specific problem in a bare message ("can we work on
+// problem set 2 question 4?") with nothing attached and no main section
+// selected used to mean the walkthrough system had no candidate material
+// to check that reference against at all, and silently never engaged.
+// Name match first (cheap, precise when it hits — findMaterialByName
+// above), semantic search as the real fallback, since a name match alone
+// misses phrasing that doesn't happen to repeat the filename's own
+// distinctive words ("problem set 2" doesn't say "derivatives," so
+// findMaterialByName's word-overlap check alone would miss
+// problem_set_2_derivatives.pdf even though it's obviously the right
+// file). Callers gate when this runs — it's a real embedding + search
+// call, not free, so it shouldn't fire on every plain conversational
+// turn that has nothing to do with a specific problem.
+export async function findLikelyMaterials(
+  classId: string,
+  question: string,
+  names: NameFields
+): Promise<{ id: string; name: string; content: string }[]> {
+  const scrubbedQuestion = scrubNames(question, names);
+  const normalizedQuestion = normalizeForMatch(scrubbedQuestion);
+
+  const namedMaterial = await findMaterialByName(classId, normalizedQuestion);
+  if (namedMaterial) return [namedMaterial];
+
+  const DISCOVERY_CHUNK_COUNT = 6;
+  const queryEmbedding = await embedQuery(scrubbedQuestion);
+  const chunks = await matchChunks(classId, queryEmbedding, DISCOVERY_CHUNK_COUNT);
+  const materialIds = [...new Set(chunks.map((c) => c.materialId))];
+  return getMaterialsByIds(materialIds);
+}
+
 // "Give me the questions for problem 4" is asking for one numbered item
 // out of a material, not the whole document — heuristic, not exact:
 // looks for a line that opens with "N." or "N)" (optionally wrapped in
@@ -325,6 +357,18 @@ export function extractNumberedItem(content: string, itemNumber: number): string
   const end = targetIdx + 1 < headings.length ? headings[targetIdx + 1].index : content.length;
   const excerpt = content.slice(headings[targetIdx].index, end).trim();
   return excerpt.length > 0 ? excerpt : null;
+}
+
+// Ingestion-time enumeration (problem/topic quantification) — same
+// heading pattern extractNumberedItem already uses, just collecting
+// every number found instead of extracting one. Deliberately the
+// deterministic half of a union with the classifier's own reported
+// list (src/lib/ingest/pipeline.ts): regex catches this course's actual
+// numbering convention reliably; the model's list supplements whatever
+// a different convention would miss. Neither is trusted alone.
+export function enumerateNumberedItems(content: string): number[] {
+  const numbers = new Set([...content.matchAll(NUMBERED_HEADING)].map((m) => Number(m[1])));
+  return [...numbers].sort((a, b) => a - b);
 }
 
 // Applied wherever notes-only would otherwise hand back a whole

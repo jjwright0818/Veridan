@@ -7,18 +7,12 @@ export interface Chat {
   title: string;
 }
 
-export const DEMO_CHATS: Chat[] = [
-  { id: '1', title: 'Eigenvalues of a 2×2 matrix' },
-  { id: '2', title: 'Diagonalization criteria' },
-  { id: '3', title: 'Week 3 problem set walkthr...' },
-];
-
 interface ChatHistoryPanelProps {
   activeChat?: string;
   onNewChat: () => void;
   onSelectChat: (id: string) => void;
   onHowToUse: () => void;
-  chats?: Chat[];
+  chats: Chat[];
 }
 
 // New-chat button + recent-chat list + help entry point — shared between
@@ -31,7 +25,7 @@ export default function ChatHistoryPanel({
   onNewChat,
   onSelectChat,
   onHowToUse,
-  chats = DEMO_CHATS,
+  chats,
 }: ChatHistoryPanelProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>

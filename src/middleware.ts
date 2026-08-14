@@ -27,7 +27,7 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (request.nextUrl.pathname === '/about') {
+  if (request.nextUrl.pathname === '/about' || request.nextUrl.pathname === '/terms') {
     return response;
   }
 

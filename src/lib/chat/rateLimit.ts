@@ -86,7 +86,7 @@ export async function recordUsage(ip: string | null, outputTokens: number, _retr
 
 // Class-wide daily cap on NEW walkthrough generation — a separate axis
 // from checkLimit/recordUsage above, not a duplicate. Solving a new
-// problem (the one-time Sonnet/Terra precompute call) is a shared,
+// problem (the one-time Sonnet precompute call) is a shared,
 // class-wide cost that benefits every student who ever asks about that
 // problem afterward, not a personal cost of whichever student happened
 // to ask first — charging it against that one student's per-IP output

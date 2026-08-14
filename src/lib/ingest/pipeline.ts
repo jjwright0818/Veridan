@@ -5,6 +5,7 @@ import { toIsoDateOrNull } from '@/lib/date';
 import { chunkText } from './chunk';
 import { convertToMarkdown, type LineConfidence } from './mathpix';
 import { extractDocxContent, DOCX_MIME } from './docx';
+import { enumerateNumberedItems } from '@/lib/rag/retrieve';
 
 export interface MaterialRow {
   id: string;
@@ -22,6 +23,7 @@ export interface MaterialRow {
   file_size: number;
   status: string;
   topics: string[] | null;
+  problem_numbers: number[] | null;
   file_hash: string | null;
   min_confidence: number | null;
   flagged_line_count: number;
@@ -126,6 +128,18 @@ export async function classifyAndCreateMaterial(
     itemNames: ((s.materials ?? []) as { name: string }[]).map((m) => m.name).slice(0, 6),
   }));
 
+  // Class-wide, not section-scoped — struggle tracking (insights.ts)
+  // aggregates by exact topic string at the class level, so matching
+  // needs the same scope: a topic introduced in one section's material
+  // should still get reused by a later material in a different section
+  // if it's genuinely the same concept.
+  const { data: topicRows, error: topicsError } = await db
+    .from('materials')
+    .select('topics, sections!inner(class_id)')
+    .eq('sections.class_id', classId);
+  if (topicsError) throw new Error(topicsError.message);
+  const existingTopics = [...new Set((topicRows ?? []).flatMap((m) => (m.topics as string[] | null) ?? []))].sort();
+
   const storagePath = await uploadMaterialFile(classId, filename, buffer, mimeType);
   const extracted = await getMaterialText(storagePath, buffer, mimeType);
 
@@ -136,6 +150,7 @@ export async function classifyAndCreateMaterial(
     extracted.content,
     filename,
     existingSections,
+    existingTopics,
     linesForReview,
     imagesForReview
   );
@@ -151,6 +166,18 @@ export async function classifyAndCreateMaterial(
     const descriptions = imageDescriptions.map((d) => `[Image ${d.index + 1}]: ${d.description}`).join('\n\n');
     content = `${content}\n\n--- AI-suggested image descriptions (review and edit as needed) ---\n\n${descriptions}`;
   }
+
+  // Ingestion enumeration — union of the deterministic regex scan (this
+  // course's actual numbered-heading convention, same pattern
+  // verifyProblemNumber's own extraction already relies on) and the
+  // classifier's own reported list (catches a different convention the
+  // regex wouldn't recognize). Neither list alone is trusted as
+  // complete; simple union, not a reconciliation pass — this is meant
+  // to stay a plain presence check, not a judgment call.
+  const detectedProblemNumbers = enumerateNumberedItems(extracted.content);
+  const problemNumbers = [...new Set([...detectedProblemNumbers, ...classification.problemNumbers])].sort(
+    (a, b) => a - b
+  );
 
   let sectionId = targetSectionId;
   if (!sectionId) {
@@ -196,6 +223,8 @@ export async function classifyAndCreateMaterial(
       mime_type: mimeType,
       file_size: buffer.byteLength,
       file_hash: hash,
+      topics: classification.topics.length > 0 ? classification.topics : null,
+      problem_numbers: problemNumbers.length > 0 ? problemNumbers : null,
       min_confidence: extracted.minConfidence,
       flagged_line_count: lineConfidences.length,
       line_confidences: lineConfidences.length > 0 ? lineConfidences : null,

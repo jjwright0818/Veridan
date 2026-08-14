@@ -2,8 +2,8 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
-import { ArrowLeft, BarChart2, BookOpen, Loader2, MessageCircle, Settings, Upload, UserX, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, BookOpen, LineChart, Loader2, MessageCircle, Settings, Upload, UserX, Users } from 'lucide-react';
 import { useCourse, updateCourse, useRoster, removeStudent, type RosterEntry } from '@/lib/courses';
 import { formatDate } from '@/lib/teacher-data';
 import { useMaterials, uploadMaterial } from '@/lib/materials';
@@ -12,17 +12,24 @@ import AssignmentsTab from '@/components/teacher/AssignmentsTab';
 import CourseSettingsModal from '@/components/teacher/CourseSettingsModal';
 import TeacherBottomBar from '@/components/teacher/TeacherBottomBar';
 import UploadModal from '@/components/teacher/UploadModal';
-import StruggleInsights from '@/components/teacher/StruggleInsights';
 
-// 'chatbot' is a navigation target (src/app/teacher/[id]/chat/page.tsx,
-// Step 3.13), not an in-page tab anymore — kept in this union only so
-// TABS below can still render it with the same styling as the real tabs.
-type Tab = 'assignments' | 'students' | 'insights' | 'chatbot';
+// 'chatbot' and 'dashboard' are navigation targets (src/app/teacher/[id]/chat/page.tsx,
+// Step 3.13; src/app/teacher/[id]/dashboard/page.tsx, the engagement
+// analytics dashboard), not in-page tabs — kept in this union only so
+// TABS below can still render them with the same styling as the real tabs.
+// The old standalone 'insights' tab (StruggleInsights.tsx) was removed —
+// the engagement dashboard already showed everything it did plus more
+// (per-student roster, donut/bar charts), and now also carries the one
+// bit of unique detail Insights had (per-material struggle breakdown,
+// see MaterialStruggles.tsx) — so "Dashboard" is where that content lives.
+type Tab = 'assignments' | 'students' | 'dashboard' | 'chatbot';
+
+const ROUTE_TABS: Set<Tab> = new Set(['dashboard', 'chatbot']);
 
 const TABS: { id: Tab; label: string; Icon: React.FC<{ size?: number; strokeWidth?: number }> }[] = [
   { id: 'assignments', label: 'Assignments', Icon: BookOpen },
   { id: 'students', label: 'Students', Icon: Users },
-  { id: 'insights', label: 'Insights', Icon: BarChart2 },
+  { id: 'dashboard', label: 'Dashboard', Icon: LineChart },
   { id: 'chatbot', label: 'Chatbot', Icon: MessageCircle },
 ];
 
@@ -176,6 +183,15 @@ export default function TeacherPage() {
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [dedupedFiles, setDedupedFiles] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+
+  // Belt-and-suspenders alongside the tab buttons' onMouseEnter below:
+  // warms both route destinations' JS/RSC payload as soon as the tab bar
+  // is on screen, so even a click with no preceding hover (trackpad,
+  // touch) still benefits.
+  useEffect(() => {
+    router.prefetch(`/teacher/${courseId}/dashboard`);
+    router.prefetch(`/teacher/${courseId}/chat`);
+  }, [router, courseId]);
 
   if (course === undefined) return null;
 
@@ -340,10 +356,21 @@ export default function TeacherPage() {
       >
         {TABS.map(({ id, label, Icon }) => {
           const active = activeTab === id;
+          // 'dashboard'/'chatbot' are real routes (see ROUTE_TABS above),
+          // not in-page tabs, so unlike a <Link> they get none of
+          // next/link's default prefetch-on-viewport behavior — without
+          // this they'd fetch their JS/RSC payload cold on click, on top
+          // of the data-fetch gap useCourse's shared cache (courses.ts)
+          // already closes. Prefetching on hover (the standard fallback
+          // for router.push-driven nav per Next's docs) closes the rest.
+          const routeHref = ROUTE_TABS.has(id) ? `/teacher/${courseId}/${id === 'chatbot' ? 'chat' : 'dashboard'}` : null;
           return (
             <button
               key={id}
-              onClick={() => (id === 'chatbot' ? router.push(`/teacher/${courseId}/chat`) : setActiveTab(id))}
+              onMouseEnter={() => {
+                if (routeHref) router.prefetch(routeHref);
+              }}
+              onClick={() => (routeHref ? router.push(routeHref) : setActiveTab(id))}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -490,11 +517,6 @@ export default function TeacherPage() {
                 ))}
               </div>
             )}
-          </div>
-        )}
-        {activeTab === 'insights' && (
-          <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-            <StruggleInsights classId={courseId} />
           </div>
         )}
       </div>

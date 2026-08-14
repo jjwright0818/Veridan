@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GraduationCap, Plus, BookOpen, ChevronRight, Settings, LogOut } from 'lucide-react';
-import { useMyCourses, type Course } from '@/lib/courses';
+import { useMyCourses, prefetchCourse, type Course } from '@/lib/courses';
 import { useAuth } from '@/context/AuthContext';
 import AddCourseModal from '@/components/AddCourseModal';
 
@@ -14,10 +14,20 @@ function CourseGroup({
   label,
   courses,
   onOpen,
+  onHover,
 }: {
   label: string;
   courses: Course[];
   onOpen: (id: string) => void;
+  // These cards are a div+onClick (not <Link>) since the whole card —
+  // not just some text — needs to be clickable, so none of next/link's
+  // default prefetch-on-viewport behavior applies here. This is the
+  // very first click a user makes each session, landing on
+  // /teacher/[id] or /course/[id], both of which immediately call
+  // useCourse for this same id — so warming both the route's JS and the
+  // course-data cache (src/lib/courses.ts) on hover means that first
+  // click is as warm as any subsequent in-app nav.
+  onHover: (course: Course) => void;
 }) {
   if (courses.length === 0) return null;
 
@@ -64,6 +74,7 @@ function CourseGroup({
                 const el = e.currentTarget as HTMLElement;
                 el.style.boxShadow = '0 4px 16px rgba(0,0,0,0.09)';
                 el.style.transform = 'translateY(-1px)';
+                onHover(course);
               }}
               onMouseLeave={(e) => {
                 const el = e.currentTarget as HTMLElement;
@@ -325,11 +336,19 @@ export default function CourseLanding() {
               label="Classes you teach"
               courses={courses.filter((c) => c.role === 'teacher')}
               onOpen={(id) => router.push(`/teacher/${id}`)}
+              onHover={(course) => {
+                router.prefetch(`/teacher/${course.id}`);
+                prefetchCourse(course.id);
+              }}
             />
             <CourseGroup
               label="Classes you're enrolled in"
               courses={courses.filter((c) => c.role === 'student')}
               onOpen={(id) => router.push(`/course/${id}`)}
+              onHover={(course) => {
+                router.prefetch(`/course/${course.id}`);
+                prefetchCourse(course.id);
+              }}
             />
           </>
         )}

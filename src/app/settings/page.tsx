@@ -12,6 +12,7 @@ import { applyTheme, DEFAULT_ACCENT } from '@/lib/theme';
 // src/lib/theme.ts; dark mode isn't implemented, so this doesn't need
 // to account for it).
 const ACCENT_OPTIONS = [
+  { label: 'Rose', value: '#e8637a' },
   { label: 'Indigo', value: '#5b4ef5' },
   { label: 'Blue', value: '#2563eb' },
   { label: 'Teal', value: '#0d9488' },

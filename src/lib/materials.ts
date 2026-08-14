@@ -38,20 +38,67 @@ export interface TeacherSection {
   items: TeacherItem[];
 }
 
+// Same shared-cache pattern as prefetchCourse/useCourse in
+// src/lib/courses.ts, applied to the materials list: the teacher page
+// (Assignments tab) and the item edit page both call useMaterials for
+// the same courseId, and the teacher page always fetches it up front
+// (materials load regardless of which tab is active) — so by the time
+// a teacher clicks into an item from the Assignments tab, this is
+// already warm and the edit page skips its own fetch entirely. Only
+// successful fetches are cached (mirroring courses.ts) so a transient
+// error doesn't stick around — the next mount just retries.
+const materialsCache = new Map<string, TeacherSection[]>();
+const materialsInFlight = new Map<string, Promise<TeacherSection[]>>();
+
+function loadMaterials(courseId: string): Promise<TeacherSection[]> {
+  const cached = materialsCache.get(courseId);
+  if (cached !== undefined) return Promise.resolve(cached);
+
+  const existing = materialsInFlight.get(courseId);
+  if (existing) return existing;
+
+  const fetchPromise = api<{ sections: TeacherSection[] }>(`/api/classes/${courseId}/materials`).then(({ data }) => {
+    materialsInFlight.delete(courseId);
+    if (data) {
+      materialsCache.set(courseId, data.sections);
+      return data.sections;
+    }
+    return [];
+  });
+  materialsInFlight.set(courseId, fetchPromise);
+  return fetchPromise;
+}
+
+// Fire-and-forget prefetch entry point, mirroring prefetchCourse.
+export function prefetchMaterials(courseId: string): void {
+  void loadMaterials(courseId);
+}
+
 export function useMaterials(courseId: string) {
-  const [sections, setSections] = useState<TeacherSection[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [sections, setSections] = useState<TeacherSection[]>(() => materialsCache.get(courseId) ?? []);
+  const [loading, setLoading] = useState(() => !materialsCache.has(courseId));
 
   async function refresh() {
     setLoading(true);
     const { data } = await api<{ sections: TeacherSection[] }>(`/api/classes/${courseId}/materials`);
-    setSections(data?.sections ?? []);
+    const nextSections = data?.sections ?? [];
+    if (data) materialsCache.set(courseId, nextSections);
+    setSections(nextSections);
     setLoading(false);
   }
 
   useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    if (!materialsCache.has(courseId)) setLoading(true);
+    loadMaterials(courseId).then((nextSections) => {
+      if (!cancelled) {
+        setSections(nextSections);
+        setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [courseId]);
 
   return { sections, loading, refresh };

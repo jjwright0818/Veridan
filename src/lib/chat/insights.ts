@@ -1,14 +1,28 @@
 import { createAdminClient } from '@/lib/db/admin';
+import type { StudentStruggle } from '@/lib/chat/memorySchema';
 
 // Teacher-facing "recurring struggles" surfacing (outline.md Phase 4 item
 // #24 — explicitly scoped there as a thin slice, not a full analytics
-// dashboard). Two granularities from the same tagged chat_messages rows:
-// material-level ("4 students were working through Homework 4 and
-// struggled on Question 3") and topic-level ("the quotient rule had a
-// lot of mistakes"). Aggregated in application code rather than a SQL
-// view/RPC — matches this repo's existing preference for simple
-// client-side logic over new SQL machinery at this data volume (a single
-// class, one week), the same call made for chunking and dedup elsewhere.
+// dashboard). Reconnected to student_memory (this session's nightly
+// batch consolidation feature, src/lib/chat/memory.ts) — the old source,
+// chat_messages.struggling/.topic, was pure per-turn telemetry with no
+// real-time behavioral effect and has been removed from the live model's
+// output entirely (always false/null now), so scanning it here would
+// silently return nothing. student_memory.struggles is the merged,
+// nightly-consolidated replacement signal — see
+// supabase/migrations/0016_student_memory.sql's header comment for its
+// shape. Return shape here is UNCHANGED on purpose: /api/classes/[id]/struggles
+// needs zero changes, and its .materials half is still consumed by the
+// engagement dashboard (src/components/teacher/MaterialStruggles.tsx) —
+// the standalone "Insights" tab that used to own this call was removed
+// (subsumed by that dashboard) but this endpoint/aggregation lives on.
+// The .topics half is unused now (was the tab's "broader concept
+// patterns" list, redundant with the dashboard's topic-reach bar chart)
+// but kept computed since it's cheap and the API shape shouldn't churn.
+//
+// Aggregated in application code rather than a SQL view/RPC — same call
+// made for chunking/dedup elsewhere in this repo, at this data volume (a
+// single class).
 
 export interface MaterialStruggle {
   materialId: string;
@@ -31,39 +45,22 @@ export async function getStruggleInsights(
   days = 7
 ): Promise<{ materials: MaterialStruggle[]; topics: TopicStruggle[] }> {
   const db = createAdminClient();
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  // student_memory.struggles carries a lastObserved date (YYYY-MM-DD, no
+  // time component — see memorySchema.ts), so the recency cutoff is
+  // computed and compared as a plain date string, not a timestamp.
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-  // owner_role = 'student' only — a teacher's own preview conversations
-  // (Step 3.10, persisted the same way a student's are) must never count
-  // as a student struggling in the teacher's own insight view.
-  const { data: sessions, error: sessionsError } = await db
-    .from('chat_sessions')
-    .select('id, owner_code')
-    .eq('class_id', classId)
-    .eq('owner_role', 'student');
-  if (sessionsError) throw new Error(sessionsError.message);
-  const studentCodeBySession = new Map((sessions ?? []).map((s) => [s.id as string, s.owner_code as string]));
-  const sessionIds = [...studentCodeBySession.keys()];
-  if (sessionIds.length === 0) return { materials: [], topics: [] };
-
-  const { data: rows, error } = await db
-    .from('chat_messages')
-    .select('session_id, topic, material_id, problem_label, created_at')
-    .eq('struggling', true)
-    .in('session_id', sessionIds)
-    .gte('created_at', since);
+  // owner_role='student' exclusion (a teacher's own preview conversations
+  // must never count as a student struggling) already happened upstream,
+  // at consolidation time — memory.ts's selectDailyMessages only ever
+  // reads chat_sessions.owner_role='student' rows, so a teacher preview
+  // session never contributes a struggle to student_memory in the first
+  // place. No further filtering needed here.
+  const { data: rows, error } = await db.from('student_memory').select('owner_code, struggles').eq('class_id', classId);
   if (error) throw new Error(error.message);
-
-  const materialIds = [...new Set((rows ?? []).map((r) => r.material_id).filter((id): id is string => !!id))];
-  let materialNames = new Map<string, string>();
-  if (materialIds.length > 0) {
-    const { data: materials, error: materialsError } = await db.from('materials').select('id, name').in('id', materialIds);
-    if (materialsError) throw new Error(materialsError.message);
-    materialNames = new Map((materials ?? []).map((m) => [m.id as string, m.name as string]));
-  }
+  if (!rows || rows.length === 0) return { materials: [], topics: [] };
 
   interface MaterialGroup {
-    materialName: string;
     problemLabel: string | null;
     students: Set<string>;
     lastSeen: string;
@@ -74,47 +71,57 @@ export async function getStruggleInsights(
     lastSeen: string;
   }
   const topicGroups = new Map<string, TopicGroup>();
+  const materialIds = new Set<string>();
 
-  for (const row of rows ?? []) {
-    const studentCode = studentCodeBySession.get(row.session_id as string);
-    if (!studentCode) continue;
-    const createdAt = row.created_at as string;
+  for (const row of rows) {
+    const ownerCode = row.owner_code as string;
+    const struggles = (row.struggles as StudentStruggle[] | null) ?? [];
 
-    if (row.material_id) {
-      const key = `${row.material_id}::${row.problem_label ?? ''}`;
-      const existing = materialGroups.get(key);
-      if (existing) {
-        existing.students.add(studentCode);
-        if (createdAt > existing.lastSeen) existing.lastSeen = createdAt;
-      } else {
-        materialGroups.set(key, {
-          materialName: materialNames.get(row.material_id as string) ?? 'Untitled material',
-          problemLabel: row.problem_label as string | null,
-          students: new Set([studentCode]),
-          lastSeen: createdAt,
-        });
+    for (const s of struggles) {
+      if (!s.lastObserved || s.lastObserved < cutoff) continue;
+
+      if (s.materialId) {
+        materialIds.add(s.materialId);
+        const key = `${s.materialId}::${s.problemLabel ?? ''}`;
+        const existing = materialGroups.get(key);
+        if (existing) {
+          existing.students.add(ownerCode);
+          if (s.lastObserved > existing.lastSeen) existing.lastSeen = s.lastObserved;
+        } else {
+          materialGroups.set(key, { problemLabel: s.problemLabel, students: new Set([ownerCode]), lastSeen: s.lastObserved });
+        }
       }
-    }
 
-    if (row.topic) {
-      const existing = topicGroups.get(row.topic as string);
-      if (existing) {
-        existing.students.add(studentCode);
-        if (createdAt > existing.lastSeen) existing.lastSeen = createdAt;
-      } else {
-        topicGroups.set(row.topic as string, { students: new Set([studentCode]), lastSeen: createdAt });
+      if (s.topic) {
+        const existing = topicGroups.get(s.topic);
+        if (existing) {
+          existing.students.add(ownerCode);
+          if (s.lastObserved > existing.lastSeen) existing.lastSeen = s.lastObserved;
+        } else {
+          topicGroups.set(s.topic, { students: new Set([ownerCode]), lastSeen: s.lastObserved });
+        }
       }
     }
   }
 
+  let materialNames = new Map<string, string>();
+  if (materialIds.size > 0) {
+    const { data: materials, error: materialsError } = await db.from('materials').select('id, name').in('id', [...materialIds]);
+    if (materialsError) throw new Error(materialsError.message);
+    materialNames = new Map((materials ?? []).map((m) => [m.id as string, m.name as string]));
+  }
+
   const materials = [...materialGroups.entries()]
-    .map(([key, g]) => ({
-      materialId: key.split('::')[0],
-      materialName: g.materialName,
-      problemLabel: g.problemLabel,
-      studentCount: g.students.size,
-      lastSeen: g.lastSeen,
-    }))
+    .map(([key, g]) => {
+      const materialId = key.split('::')[0];
+      return {
+        materialId,
+        materialName: materialNames.get(materialId) ?? 'Untitled material',
+        problemLabel: g.problemLabel,
+        studentCount: g.students.size,
+        lastSeen: g.lastSeen,
+      };
+    })
     .sort((a, b) => b.studentCount - a.studentCount);
 
   const topics = [...topicGroups.entries()]

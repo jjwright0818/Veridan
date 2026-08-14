@@ -12,7 +12,7 @@ import {
   BookOpen,
   ChevronRight,
   Users,
-  BarChart2,
+  LineChart,
   FileText,
 } from 'lucide-react';
 
@@ -153,7 +153,7 @@ function ChatBubbleExample() {
 const CONSOLE_TABS = [
   { label: 'Assignments', icon: BookOpen, active: true },
   { label: 'Students', icon: Users, active: false },
-  { label: 'Insights', icon: BarChart2, active: false },
+  { label: 'Dashboard', icon: LineChart, active: false },
 ];
 
 function ConsoleNavExample() {
@@ -291,9 +291,9 @@ function TeacherTab() {
     <>
       <Section title="Course console">
         Each class you teach has its own console with three views: Assignments, Students, and
-        Insights — everything scoped to that one class.
+        Dashboard — everything scoped to that one class.
       </Section>
-      <Example caption="The teacher console — Assignments, Students, and Insights">
+      <Example caption="The teacher console — Assignments, Students, and Dashboard">
         <ConsoleNavExample />
       </Example>
       <Section title="Materials power the tutor">
@@ -309,9 +309,10 @@ function TeacherTab() {
         Create and manage assignments, and manage who&apos;s enrolled via your class roster and
         join code.
       </Section>
-      <Section title="Insights">
+      <Section title="Dashboard">
         See where your students are actually getting stuck — aggregated from real tutoring
-        conversations — instead of only finding out at grading time.
+        conversations, down to which topics and which specific assignment problems — instead
+        of only finding out at grading time.
       </Section>
       <Section title="Try it as a student">
         You can open the same chat interface your students use, from inside your own course

@@ -1,0 +1,15 @@
+-- Bugfix follow-up (see src/lib/rag/prompt.ts's repairStrayEscapes/
+-- hasDangerousControlChars comment for the full incident) — a rare
+-- (~1-in-3 to ~1-in-10 observed) strict-json_schema serialization quirk
+-- where the model emits a single un-doubled backslash before a LaTeX
+-- command starting with b/f (most commonly \frac), which JSON.parse
+-- silently consumes as a backspace/form-feed escape rather than throwing.
+-- Pre-parse repair (repairStrayEscapes) and a post-parse retry-once
+-- (openai.ts's runToolLoop) now handle this in-band; this column is the
+-- production signal that lets real incidence actually be monitored over
+-- time, rather than staying invisible the way it was before this fix.
+-- true only when the post-parse scan found a dangerous control character
+-- survive repair-A even after the one same-turn retry — the reply
+-- shipped to the student is always already clean (retried, then
+-- defensively stripped) by the time this is true.
+alter table public.chat_turn_trace add column if not exists corruption_detected boolean not null default false;

@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [accessKey, setAccessKey] = useState('');
+  const [tosAccepted, setTosAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -35,6 +36,7 @@ export default function LoginPage() {
     setEmail('');
     setPassword('');
     setAccessKey('');
+    setTosAccepted(false);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -54,6 +56,10 @@ export default function LoginPage() {
       setError('Please enter your access code.');
       return;
     }
+    if (mode === 'signup' && !tosAccepted) {
+      setError('Please accept the Terms of Service to continue.');
+      return;
+    }
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
@@ -62,7 +68,13 @@ export default function LoginPage() {
     setSubmitting(true);
 
     if (mode === 'signup') {
-      const { error, pendingConfirmation } = await signup(email.trim(), password, name.trim(), accessKey.trim());
+      const { error, pendingConfirmation } = await signup(
+        email.trim(),
+        password,
+        name.trim(),
+        accessKey.trim(),
+        tosAccepted
+      );
       setSubmitting(false);
       if (error) {
         setError(error);
@@ -270,6 +282,43 @@ export default function LoginPage() {
               </p>
             )}
 
+            {/* ToS acceptance — required, unchecked by default. Opens in a new
+                tab so the in-progress signup form (name/email/password/access
+                code already typed) isn't lost. */}
+            {mode === 'signup' && (
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 9,
+                  fontSize: 12.5,
+                  color: '#555',
+                  lineHeight: 1.5,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={tosAccepted}
+                  onChange={(e) => setTosAccepted(e.target.checked)}
+                  required
+                  style={{ marginTop: 2, width: 15, height: 15, flexShrink: 0, cursor: 'pointer' }}
+                />
+                <span>
+                  I have read and agree to the{' '}
+                  <a
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'var(--acc)', fontWeight: 600 }}
+                  >
+                    Terms of Service
+                  </a>
+                  .
+                </span>
+              </label>
+            )}
+
             {notice && (
               <p style={{ fontSize: 13, color: '#2b8a5f', margin: 0 }}>{notice}</p>
             )}
@@ -280,18 +329,21 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (mode === 'signup' && !tosAccepted)}
               style={{
                 marginTop: 4,
                 width: '100%',
                 padding: '11px',
-                background: submitting ? 'rgba(91,78,245,0.6)' : 'var(--acc)',
+                background:
+                  submitting || (mode === 'signup' && !tosAccepted)
+                    ? 'rgba(91,78,245,0.6)'
+                    : 'var(--acc)',
                 color: '#fff',
                 border: 'none',
                 borderRadius: 9,
                 fontSize: 14.5,
                 fontWeight: 600,
-                cursor: submitting ? 'default' : 'pointer',
+                cursor: submitting || (mode === 'signup' && !tosAccepted) ? 'default' : 'pointer',
                 transition: 'background 0.12s',
               }}
             >
